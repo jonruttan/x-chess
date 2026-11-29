@@ -11,6 +11,9 @@
 ; messages.  chess/tui keeps the game and says what a key does;
 ; chess/gui draws it.
 ;
+; It opens on the start card, unless on puzzles: the first key or click
+; takes it down.
+;
 ; A piece is moved by clicking it and then its square, or by dragging it
 ; there; a move made by the engine, or by a click, slides.  Typing a
 ; move, and every key the terminal takes, works the same.  The buttons
@@ -66,7 +69,8 @@
 (def %checked 17)  ; the clock when the screen's density was last asked
 (def %stale 18)    ; whether the game may have changed since the view was made: a
                    ; frame for the pointer alone draws the view it has
-(def %slots 19)
+(def %intro 19)    ; whether the start card is up: the first key or click takes it down
+(def %slots 20)
 
 (def %get (fn (_ w i) (Vector ref i w)))
 (def %put! (fn (_ w i v) (Vector set! i v w)))
@@ -181,6 +185,16 @@
     (match
       ((eq? kind (lit quit)) (%queue! w "q"))
       ((eq? kind (lit close)) (%queue! w "q"))
+      ; the start card: a key takes it down and does what it does; a click
+      ; takes it down, Puzzles asking for them
+      ((if (%get w %intro) (eq? kind (lit key-down)) #f)
+        (do (%put! w %intro #f) (%changed! w) ((fn (_ k) (unless (null? k) (%queue! w k))) (%key-of e))))
+      ((if (%get w %intro) (if (eq? kind (lit mouse-down)) (eq? (List ref 1 e) (lit left)) #f) #f)
+        ((fn (_ hit)
+           (%put! w %intro #f)
+           (%changed! w)
+           (when (equal? hit (list (lit key) "z")) (%queue! w "z")))
+         (%at w (List ref 2 e) (List ref 3 e))))
       ((eq? kind (lit key-down)) ((fn (_ k) (unless (null? k) (%queue! w k))) (%key-of e)))
       ((eq? kind (lit mouse-motion)) (point! (List ref 1 e) (List ref 2 e)))
       ((if (eq? kind (lit mouse-down)) (eq? (List ref 1 e) (lit left)) #f)
@@ -251,12 +265,28 @@
   (fn (_ w now)
     (when (< 250 (- now (%get w %collected))) (do (Heap collect) (%put! w %collected (%ms))))))
 
+; View V with the start card's line when it is up: who you play and the
+; engine's time.  A window opened on puzzles has none.
+(def %with-intro
+  (fn (_ w v)
+    (when (if (%get w %intro) (rest (Assoc find (lit puzzle) v)) #f) (%put! w %intro #f))
+    (if (not (%get w %intro)) v
+      ((fn (_ strips)
+         (def you (fn (_ s) (str=? (first s) "You")))
+         (def secs (Str8 append (io-display-to-str (int/ (tui-ms (%get w %st)) 1000)) " s a move"))
+         (pair (pair (lit intro)
+                 (match ((if (you (first strips)) (you (List ref 1 strips)) #f) "You play both sides")
+                        ((you (List ref 1 strips)) (Str8 append "You play " (if (= 0 (List ref 1 (List ref 1 strips))) "White" "Black") " · " secs))
+                        (#t secs)))
+               v))
+       (rest (Assoc find (lit strips) v))))))
+
 ; Draw the window now: whether the picture is still moving.
 (def %frame!
   (fn (_ w)
     (def now (%ms))
     (when (< 1000 (- now (%get w %checked))) (%rescale! w))
-    (def v (if (%get w %stale) (tui-view (%get w %st)) (%get w %view)))
+    (def v (if (%get w %stale) (%with-intro w (tui-view (%get w %st))) (%get w %view)))
     (%put! w %stale #f)
     (def ui (%get w %ui))
     (%put! w %view v)
@@ -463,6 +493,7 @@
     (%put! w %doing "starting")
     (%put! w %pumped (%ms))
     (%put! w %checked 0)
+    (%put! w %intro #t)
     (%put! w %win (front scaling! (front open "x-chess" (gui-width) (gui-height) 1) (lit fit)))
     ; a window opened from a terminal is left behind it, the keyboard with
     ; the terminal

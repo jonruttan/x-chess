@@ -358,7 +358,18 @@
 
 (def %faces 24)
 
-(def %face (fn (_ g weight) ((fn (_ fs) (if (< weight 17) (first fs) (rest fs))) (Vector ref %faces g))))
+(def %face
+  (fn (_ g weight)
+    (if (eq? weight (lit mono)) (%mono g)
+      ((fn (_ fs) (if (< weight 17) (first fs) (rest fs))) (Vector ref %faces g)))))
+
+; Roboto Mono, the owl's face, the weight mono: opened the first time it
+; is set, kept in G's slot %mono-face.
+(def %mono-face 26)
+(def %mono
+  (fn (_ g)
+    (when (null? (Vector ref %mono-face g)) (Vector set! %mono-face (Face shipped "RobotoMono-Regular") g))
+    (Vector ref %mono-face g)))
 
 (def %em
   (fn (_ g h weight)
@@ -445,13 +456,14 @@
 ; beside the board, and in the score card, 19 the box last shown and
 ; where its rows and pills stand (see %box-layout), 20 the scale, 21 what
 ; the last frame drew over the still picture and 22 the still it was
-; copied whole from (see %mark!), 23 the masks kept (see %kept-mask) and
-; 24 the faces (see %face).
+; copied whole from (see %mark!), 23 the masks kept (see %kept-mask),
+; 24 the faces (see %face), 25 the cards' pieces (see %card-piece) and 26
+; Roboto Mono (see %mono).
 
 ; A gui drawing at scale K: its picture K times gui-width by gui-height.
 (def gui-make
   (fn (_ k)
-    (def g (Vector make 25 ()))
+    (def g (Vector make 27 ()))
     (def sq (* k %sq))
     (Vector set! 20 k g)
     (Vector set! %faces (pair (Face shipped "Roboto-Regular") (Face shipped "Roboto-Bold")) g)
@@ -772,10 +784,12 @@
     (def button (fn (_) (%index-at (List length %buttons) (fn (_ i) ((fn (_ p) (list (first p) (rest p) %button-w %button-h)) (%button-xy i))) x y)))
     (def nav (fn (_) (if (null? v) () (%index-at 4 (fn (_ i) ((fn (_ p) (list (first p) (rest p) %nav-w %nav-h)) (%nav-xy (List ref 2 (%cards v)) i))) x y))))
     (def move (fn (_) (if (null? v) () (%move-hit v x y))))
-    (def over (if (null? v) () (%over-hit g v x y)))
+    (def over (if (null? v) () (%card-hit g v x y)))
     (match
       ((not (null? items)) (%box-hit g items x y))
       ((not (null? over)) (list (lit key) over))
+      ; the start card takes the whole picture: a click anywhere starts
+      ((not (null? (%view-of v (lit intro)))) ())
       ((if (< -1 c) (if (< c 8) (if (< -1 r) (< r 8) #f) #f) #f) (list (lit square) (%sq-at view r c)))
       ((not (null? (button))) (list (lit key) (List ref 1 (List ref (button) %buttons))))
       ((not (null? (nav))) (list (lit key) (List ref 1 (List ref (nav) %nav))))
@@ -1241,59 +1255,163 @@
     (when (eq? (first hit) (lit key))
       ((fn (_ i) (unless (null? i) (%draw-row! g c items i (List ref 1 hit)))) (%rect-at (List ref 1 (%box-layout g items)) x y)))))
 
-; The game's end, over the board, with its buttons: a new game, a move
-; taken back.
-(def %over-at
-  (fn (_ g text)
-    (def w (%max 360 (+ 60 (%text-w g text 16 17))))
-    (list (+ %bx (int/ (- (* 8 %sq) w) 2)) (+ %by (* 3 %sq) 10) w 116)))
+; --- the cards over the board -------------------------------------------------------
+;
+; A card over the board: the start, a game's end, a puzzle finished.
+; Each is (ART TITLE FACTS BUTTONS): ART the owl or the pieces drawn at
+; the top, a list of pieces; TITLE and FACTS its lines, FACTS "" for
+; none; BUTTONS each (LABEL KEY).  The start is shown when the view has
+; an intro, the line under the title, which only a window adds.
 
+(def %intro-buttons (list (list "Play" "play") (list "Puzzles" "z")))
 (def %over-buttons (list (list "New game" "n") (list "Take back" "u")))
+(def %solved-buttons (list (list "Next puzzle" "z") (list "Leave" "n")))
 
-(def %over-button
-  (fn (_ o i)
-    (def bw 120)
-    (list (+ (first o) (int/ (List ref 2 o) 2) (if (= i 0) (- 0 bw 6) 6)) (+ (List ref 1 o) 66) bw 30)))
+(def %moves-text
+  (fn (_ ply)
+    ((fn (_ n) (Str8 append (io-display-to-str n) (if (= n 1) " move" " moves"))) (int/ (+ ply 1) 2))))
 
-(def %over-hit
+(def %card-of
+  (fn (_ v)
+    (def intro (%view-of v (lit intro)))
+    (def solved (%view-of v (lit solved)))
+    (def over (%view-of v (lit over)))
+    (def result (%view-of v (lit result)))
+    (def side (%view-of v (lit view)))
+    (match ((not (null? (%view-of v (lit promo)))) ())
+           ((not (null? intro)) (list (lit owl) "x-chess" intro %intro-buttons))
+           ((not (null? solved)) (list (list (+ side PAWN) (+ side QUEEN)) (first solved) (List ref 1 solved) %solved-buttons))
+           ((null? over) ())
+           (#t (list (match ((str=? result "1-0") (list KING)) ((str=? result "0-1") (list (+ 8 KING))) (#t (list KING (+ 8 KING))))
+                     over (%moves-text (%view-of v (lit ply))) %over-buttons)))))
+
+; Bitwise, x's owl, set in Roboto Mono, x-chess's kings on its belly: its
+; rows, each glyph's part: i ink, e an eye, k a king.
+(def %owl-rows (list "., .," "{O,O}" "(K k)" " \" \""))
+(def %owl-parts (list "ii ii" "ieiei" "ikiki" " i i "))
+(def %owl-h 28)
+(def %owl-eye (list 81 185 49))
+
+; The owl's column and row, in pixels of the frame.
+(def %owl-col (fn (_ g) (%text-w g "M" %owl-h (lit mono))))
+(def %owl-line
+  (fn (_ g)
+    ((fn (_ m) (int/ (* %owl-h (+ (first m) (List ref 1 m) (List ref 2 m))) (List ref 3 m))) (Face metrics (%face g (lit mono)) 1))))
+
+; A piece of the cards', S pixels of the frame: made once each, kept in
+; G's slot %card-pieces.
+(def %card-pieces 25)
+(def %card-piece
+  (fn (_ g pc s)
+    (def key (pair pc s))
+    ((fn (_ hit)
+       (if (not (null? hit)) (rest hit)
+         ((fn (_ sp) (Vector set! %card-pieces (pair (pair key sp) (Vector ref %card-pieces g)) g) sp)
+          (%sprite pc (* s (%k g))))))
+     (List find (fn (_ e) (equal? (first e) key)) (Vector ref %card-pieces g)))))
+
+(def %owl!
+  (fn (_ g c x y)
+    (def col (%owl-col g))
+    (def line (%owl-line g))
+    (List for-each
+      (fn (_ r)
+        (def row (List ref r %owl-rows))
+        (def parts (List ref r %owl-parts))
+        (def top (+ y (* r line)))
+        (List for-each
+          (fn (_ i)
+            (def part (Str8 slice i (+ i 1) parts))
+            (def at (+ x (* i col)))
+            (match ((str=? part "i") (%text! g c at top (Str8 slice i (+ i 1) row) %owl-h (lit mono) %ink))
+                   ((str=? part "e") (%text! g c at top "O" %owl-h (lit mono) %owl-eye))
+                   ((str=? part "k")
+                     ((fn (_ pc s) (%blend! g c (+ at (int/ (- col s) 2)) (- (+ top %owl-h 3) s) (%card-piece g pc s) 0 0 s s))
+                      (if (str=? (Str8 slice i (+ i 1) row) "K") KING (+ 8 KING)) (+ %owl-h 10)))
+                   (#t ())))
+          (List range 0 5)))
+      (List range 0 4))))
+
+(def %art-h (fn (_ g art) (if (eq? art (lit owl)) (* 4 (%owl-line g)) 52)))
+(def %title-h (fn (_ art) (if (eq? art (lit owl)) 24 16)))
+
+; Where CARD stands: (X Y W H), in the middle of the board.
+(def %card-at
+  (fn (_ g card)
+    (def art (first card))
+    (def facts (List ref 2 card))
+    (def w (%max 360 (+ 64 (%max (%text-w g (List ref 1 card) (%title-h art) 17) (%text-w g facts 12 15)))))
+    (def h (+ 26 (%art-h g art) 18 (%title-h art) (if (str=? facts "") 0 24) 26 %button-h 24))
+    (list (+ %bx (int/ (- (* 8 %sq) w) 2)) (+ %by (int/ (- (* 8 %sq) h) 2)) w h)))
+
+(def %card-button
+  (fn (_ o n i)
+    (def bw 124)
+    (def gap 12)
+    (def left (+ (first o) (int/ (- (List ref 2 o) (- (* n (+ bw gap)) gap)) 2)))
+    (list (+ left (* i (+ bw gap))) (- (+ (List ref 1 o) (List ref 3 o)) 24 %button-h) bw %button-h)))
+
+; The key of the card's button at X Y, or ().
+(def %card-hit
   (fn (_ g v x y)
-    (def text (%view-of v (lit over)))
-    (if (if (null? text) #t (not (null? (%view-of v (lit promo))))) ()
-      ((fn (_ o) ((fn (_ i) (if (null? i) () (List ref 1 (List ref i %over-buttons)))) (%index-at 2 (fn (_ i) (%over-button o i)) x y)))
-       (%over-at g text)))))
+    (def card (if (null? v) () (%card-of v)))
+    (if (null? card) ()
+      ((fn (_ o bs)
+         ((fn (_ i) (if (null? i) () (List ref 1 (List ref i bs))))
+          (%index-at (List length bs) (fn (_ i) (%card-button o (List length bs) i)) x y)))
+       (%card-at g card) (List ref 3 card)))))
 
-; The card at the game's end, its button HOT lit, or none for ().
-(def %draw-over!
+(def %draw-card!
   (fn (_ g c v hot)
-    (def text (%view-of v (lit over)))
-    (def o (%over-at g text))
-    (%box! g c (first o) (List ref 1 o) (List ref 2 o) 116 14 (list 28 31 38 235))
-    (%text! g c (+ (first o) (int/ (- (List ref 2 o) (%text-w g text 16 17)) 2)) (+ (List ref 1 o) 30) text 16 17 %ink)
-    (List for-each (fn (_ i) (%draw-over-button! g c o i hot)) (list 0 1))))
+    (def card (%card-of v))
+    (def art (first card))
+    (def o (%card-at g card))
+    (def x (first o))
+    (def y (List ref 1 o))
+    (def w (List ref 2 o))
+    (def mid (+ x (int/ w 2)))
+    (def centred! (fn (_ top text h weight colour) (%text! g c (- mid (int/ (%text-w g text h weight) 2)) top text h weight colour)))
+    ; the start dims the board behind it
+    (when (eq? art (lit owl)) (%tint! g c %bx %by (* 8 %sq) (* 8 %sq) (list 0 0 0 120)))
+    (%panel! g c x y w (List ref 3 o) 8 %card)
+    (if (eq? art (lit owl))
+      (%owl! g c (- mid (int/ (* 5 (%owl-col g)) 2)) (+ y 26))
+      ((fn (_ n s gap)
+         (List for-each
+           (fn (_ i) (%blend! g c (+ (- mid (int/ (- (* n (+ s gap)) gap) 2)) (* i (+ s gap))) (+ y 26) (%card-piece g (List ref i art) s) 0 0 s s))
+           (List range 0 n)))
+       (List length art) 52 6))
+    (def ty (+ y 26 (%art-h g art) 18))
+    (centred! ty (List ref 1 card) (%title-h art) 17 %ink)
+    (unless (str=? (List ref 2 card) "") (centred! (+ ty (%title-h art) 12) (List ref 2 card) 12 15 %dim))
+    (List for-each (fn (_ i) (%draw-card-button! g c card o i hot)) (List range 0 (List length (List ref 3 card))))))
 
-(def %draw-over-button!
-  (fn (_ g c o i hot)
-    (def bt (List ref i %over-buttons))
-    (def r (%over-button o i))
+(def %draw-card-button!
+  (fn (_ g c card o i hot)
+    (def bs (List ref 3 card))
+    (def bt (List ref i bs))
+    (def r (%card-button o (List length bs) i))
     (def live (equal? hot (List ref 1 bt)))
-    (%box! g c (first r) (List ref 1 r) (List ref 2 r) (List ref 3 r) 8 (if live (list 70 77 94) (list 46 51 62)))
-    (%text! g c (+ (first r) (int/ (- (List ref 2 r) (%text-w g (first bt) 10 15)) 2)) (+ (List ref 1 r) 10) (first bt) 10 15 (if live %ink %dim))))
+    (%panel! g c (first r) (List ref 1 r) (List ref 2 r) (List ref 3 r) 5 (match ((= i 0) (if live (List map (fn (_ v) (%min 255 (+ v 14))) %button-on) %button-on)) (live %button-hot) (#t %button)))
+    (%text! g c (+ (first r) (int/ (- (List ref 2 r) (%text-w g (first bt) 11 15)) 2)) (+ (List ref 1 r) 10) (first bt) 11 15 (if (if live #t (= i 0)) %ink %dim))))
 
-; Whether the card at the game's end is shown, and whether it is in the
-; still picture: it is when no piece slides, which a frame draws over
-; the board and so under the card.
-(def %over-shown? (fn (_ v) (if (null? (%view-of v (lit over))) #f (null? (%view-of v (lit promo))))))
-(def %over-still? (fn (_ v ui) (if (%over-shown? v) (if (null? (%box-items v)) (null? (Vector ref 3 ui)) #f) #f)))
+; Whether a card is shown, and whether it is in the still picture: it is
+; when no piece slides, which a frame draws over the board and so under
+; the card.
+(def %card-shown? (fn (_ v) (not (null? (%card-of v)))))
+(def %card-still? (fn (_ v ui) (if (%card-shown? v) (if (null? (%box-items v)) (null? (Vector ref 3 ui)) #f) #f)))
 
 ; The card's button under the pointer at UI lit over the card in the
 ; still picture.
-(def %draw-over-hot!
+(def %draw-card-hot!
   (fn (_ g c v ui)
     ((fn (_ hot)
        (unless (null? hot)
-         ((fn (_ o) (List for-each (fn (_ i) (when (equal? hot (List ref 1 (List ref i %over-buttons))) (%draw-over-button! g c o i hot))) (list 0 1)))
-          (%over-at g (%view-of v (lit over))))))
-     (%over-hit g v (Vector ref 0 ui) (Vector ref 1 ui)))))
+         ((fn (_ card o)
+            (List for-each (fn (_ i) (when (equal? hot (List ref 1 (List ref i (List ref 3 card)))) (%draw-card-button! g c card o i hot)))
+              (List range 0 (List length (List ref 3 card)))))
+          (%card-of v) (%card-at g (%card-of v)))))
+     (%card-hit g v (Vector ref 0 ui) (Vector ref 1 ui)))))
 
 ; A move or a command being typed, at the board's foot.
 (def %draw-input!
@@ -1340,7 +1458,7 @@
           (%draw-board! g c v ui drop)
           (%draw-panel! g c v ui)
           ((fn (_ items) (unless (null? items) (%draw-box! g c items))) (%box-items v))
-          (when (%over-still? v ui) (%draw-over! g c v ()))
+          (when (%card-still? v ui) (%draw-card! g c v ()))
           (Vector set! 16 key g)))
     c))
 
@@ -1374,8 +1492,8 @@
       (do (%draw-moving! g c v ui)
           (%draw-move-hover! g c v ui)
           (%draw-promo! g c v)
-          (if (%over-still? v ui) (%draw-over-hot! g c v ui)
-            (when (%over-shown? v) (%draw-over! g c v (%over-hit g v (Vector ref 0 ui) (Vector ref 1 ui)))))
+          (if (%card-still? v ui) (%draw-card-hot! g c v ui)
+            (when (%card-shown? v) (%draw-card! g c v (%card-hit g v (Vector ref 0 ui) (Vector ref 1 ui)))))
           (%draw-input! g c v))
       ; a box shown is in the still picture, its row under the pointer lit
       (do (%tint! g c %bar-x %by %bar-w (* 8 %sq) (list 0 0 0 120))

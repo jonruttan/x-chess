@@ -495,7 +495,8 @@
 ; Puzzle mode holds a Vector: 0 the source the puzzles come from, 1 the
 ; puzzle, 2 its solution still to play, 3 how many were solved, 4 how
 ; many tried, 5 whether this one was missed (a wrong move, a hint, the
-; answer shown), 6 the clock's time when it was set.  You play the side
+; answer shown), 6 the clock's time when it was set, 7 how it was
+; finished, (TITLE FACTS) as its card says it, or ().  You play the side
 ; to move; your right moves are answered with the solution's replies.
 
 (def %pz (fn (_ st i) (Vector ref i (%get st %puzzle))))
@@ -530,7 +531,7 @@
   (fn (_ st source id-of to-puzzles)
     (def kept (if (%get st %skip) (record-unsolved (%record-of st) source id-of) source))
     (def order (%get st %order))
-    (def pz (Vector make 7 ()))
+    (def pz (Vector make 8 ()))
     (Vector set! 0
       (to-puzzles (match ((eq? order (lit random)) (puzzle-shuffled kept (%get st %roll)))
                          ((eq? order (lit one)) (puzzle-one kept (%get st %roll)))
@@ -576,6 +577,7 @@
           (%pz! st 2 (puzzle-solution z))
           (%pz! st 4 (+ 1 (%pz st 4)))
           (%pz! st 5 #f)
+          (%pz! st 7 ())
           (%put! st %human (if (= side 0) (lit white) (lit black)))
           (%put! st %view side)
           (%put! st %sel -1) (%put! st %review -1) (%put! st %hint 0) (%put! st %promo ())
@@ -776,6 +778,14 @@
     (def ms (- ((%get st %clock)) (%pz st 6)))
     (def best (record-best (%record-of st) (puzzle-id (%pz st 1))))
     (record-add! (%record-of st) (%pz st 1) (not (%pz st 5)) ms)
+    (%pz! st 7
+      (list (if (%pz st 5) "Done" (Str8 append "Solved in " (%time-text ms)))
+            (Str8 append
+              (match ((%pz st 5) "")
+                     ((null? best) "")
+                     ((< ms best) (Str8 append "Faster than your " (%time-text best) " · "))
+                     (#t (Str8 append "Your best " (%time-text best) " · ")))
+              (%count-text st))))
     (%put! st %msg
       (Str8 append lead
         (match ((%pz st 5) "Done")
@@ -1617,7 +1627,9 @@
 ;   stats thinking   the search's figures and its lines, or () when hidden
 ;   suggesting suggest-status suggested   whether suggestions are on, what
 ;                 the heading says, and rows (MOVE SCORE LINE)
-;   over          the result said, or ()
+;   over result   the result said and the result, "1-0" "0-1" or
+;                 "1/2-1/2", or () for each
+;   solved        a puzzle finished, (TITLE FACTS), or ()
 ;   help          whether the keys are asked for: each front end has its own
 ;   choice        the items of the box shown, as %settings-items, or ()
 ;   puzzle review whether a puzzle is set; the ply looked back at, or -1
@@ -1678,6 +1690,8 @@
                                    (List ref 2 row)))
               (if (null? s) () (List ref 2 s))))
           (pair (lit over) (if (null? over) () (Str8 append (%result-text (first over)) " by " (rest over))))
+          (pair (lit result) (if (null? over) () (first over)))
+          (pair (lit solved) (if (null? (%get st %puzzle)) () (%pz st 7)))
           (pair (lit help) (%get st %help))
           (pair (lit choice) (match ((%get st %choose) (%choice-items st)) ((%get st %settings) (%settings-items st)) (#t ())))
           (pair (lit puzzle) (not (null? (%get st %puzzle))))
