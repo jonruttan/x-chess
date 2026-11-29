@@ -151,9 +151,9 @@ window's events, needs a window and is not run here.
 ```
 ---
 ```output
-((("White" #f) ("Black" #t) ("Both" #f)) (("1 s" #f) ("2 s" #t) ("5 s" #f) ("10 s" #f)) (("Turn" #f)) (("Choose" #f)) (("off" #f) ("soft" #f) ("full" #t)) (("on" #t)) (("on" #t)) (("off" #f)) (("off" #f)))
+((("White" #f) ("Black" #t) ("Both" #f)) (("1 s" #f) ("2 s" #t) ("5 s" #f) ("10 s" #f)) (("Turn" #f)) (("Choose" #f)) (("off" #f) ("soft" #f) ("full" #t)) (("off" #f) ("soft" #t) ("full" #f)) (("on" #t)) (("on" #t)) (("off" #f)) (("off" #f)))
 ((("wood" #f) ("marble" #f) ("slate" #t) ("green" #f) ("blue" #f) ("grey" #f)) (("on" #t)) (("on" #t)) (("on" #t)) (("on" #t)) (("off" #f) ("quick" #t) ("slow" #f)) (("figures" #t) ("letters" #f)))
-(2000 8 "slate")13(() #f)
+(2000 8 "slate")14(() #f)
 ```
 
 ### the game's end has buttons: a new game, a move taken back

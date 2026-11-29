@@ -62,7 +62,7 @@
   (Str8 join "\n"
     (list "usage: x -l chess -- [--white|--black|--both] [--fen FEN] [--time SECONDS] [--depth N] [--think] [--engine CMD] [--line] [--letters] [--coach]"
           "                         [--board wood|marble|slate|green|blue|grey|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]"
-          "                         [--sound off|soft|full]"
+          "                         [--sound off|soft|full] [--music off|soft|full]"
           "       x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]"
           "       x -l chess -- --uci"
           "       x -l chess -- --perft N [--fen FEN]"
@@ -75,6 +75,7 @@
           "--window plays it in a window, pieces clicked or dragged; --web in a browser tab"
           "instead, its address printed, --listen ADDRESS[:PORT] where to listen (127.0.0.1, 8080 on);"
           "--sound how loud the window's sounds are, full unless asked."
+          "--music how loud the window's music is, soft unless asked: Bach, Satie and Chopin, a piece after another."
           "--board draws the board in a look: wood (the terminal's default), marble, slate, green (the window's), blue, grey, or ascii,"
           "letters and no colour."
           "--puzzle sets the board's puzzles from the 2,342 x-chess ships, cut from the lichess"
@@ -147,10 +148,10 @@
         (if (if (null? value) #t (null? (tui-theme value)))
           (list (pair (lit error) (Str8 append "--board takes one of " (Str8 join ", " (tui-theme-names)))))
           (self (List drop 2 args) (pair (pair (lit board) value) opts))))
-      ((str=? a "--sound")
+      ((if (str=? a "--sound") #t (str=? a "--music"))
         ((fn (_ s)
-           (if (null? s) (list (pair (lit error) "--sound takes off, soft or full"))
-             (self (List drop 2 args) (pair (pair (lit sound) s) opts))))
+           (if (null? s) (list (pair (lit error) (Str8 append a " takes off, soft or full")))
+             (self (List drop 2 args) (pair (pair (if (str=? a "--sound") (lit sound) (lit music)) s) opts))))
          (match ((null? value) ()) ((str=? value "off") (lit off)) ((str=? value "soft") (lit soft)) ((str=? value "full") (lit full)) (#t ()))))
       ((str=? a "--listen")
         (if (if (null? value) #t (null? (%listen-of value)))
