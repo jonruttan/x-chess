@@ -90,7 +90,13 @@
 (def %settings-path 45) ; the file the settings are kept in: see chess/settings
 (def %sound 46)      ; how loud the window plays its sounds: off, soft or full
 (def %cues 47)       ; the sounds due, oldest first, a few at most: see tui-cues-take!
-(def %slots 48)
+(def %board-box 48)   ; whether the board box is shown, over the settings
+(def %coords 49)      ; whether the ranks and files are named
+(def %mark-last 50)   ; whether the last move's squares are marked
+(def %mark-check 51)  ; whether a king in check is marked
+(def %mark-moves 52)  ; whether where a piece picked up can go is marked
+(def %slide 53)       ; how a move slides in a window: one of %slides
+(def %slots 54)
 
 (def %get (fn (_ st i) (Vector ref i st)))
 (def %max (fn (_ a b) (if (< a b) b a)))
@@ -109,7 +115,17 @@
         (list (lit suggest) boolean? (fn (_ st) (%get st %suggest)))
         (list (lit order) (fn (_ v) (not (null? (Assoc find v %orders)))) (fn (_ st) (%get st %order)))
         (list (lit skip) boolean? (fn (_ st) (%get st %skip)))
-        (list (lit sound) (fn (_ v) (List includes? v %sounds)) (fn (_ st) (%get st %sound)))))
+        (list (lit sound) (fn (_ v) (List includes? v %sounds)) (fn (_ st) (%get st %sound)))
+        (list (lit coords) boolean? (fn (_ st) (%get st %coords)))
+        (list (lit mark-last) boolean? (fn (_ st) (%get st %mark-last)))
+        (list (lit mark-check) boolean? (fn (_ st) (%get st %mark-check)))
+        (list (lit mark-moves) boolean? (fn (_ st) (%get st %mark-moves)))
+        (list (lit letters) boolean? (fn (_ st) (%get st %letters)))
+        (list (lit slide) (fn (_ v) (not (null? (Assoc find v %slides)))) (fn (_ st) (%get st %slide)))))
+
+; How a move slides in a window: the choice, its milliseconds, what is
+; said of it.
+(def %slides (list (list (lit off) 0 "off") (list (lit quick) 170 "quick") (list (lit slow) 340 "slow")))
 
 ; The setting NAME stored as the state has it.
 (def %store!
@@ -141,7 +157,7 @@
     (%put! st %input "")
     (%put! st %review -1)
     (%put! st %show-think #t)
-    (%put! st %letters (opt (lit letters) #f))
+    (%put! st %letters (pick (lit letters) #f))
     (%put! st %analyse #f)
     (%put! st %quit #f)
     (%put! st %stats "")
@@ -155,6 +171,12 @@
     (%put! st %settings #f)
     (%put! st %sound (pick (lit sound) (lit full)))
     (%put! st %cues ())
+    (%put! st %board-box #f)
+    (%put! st %coords (pick (lit coords) #t))
+    (%put! st %mark-last (pick (lit mark-last) #t))
+    (%put! st %mark-check (pick (lit mark-check) #t))
+    (%put! st %mark-moves (pick (lit mark-moves) #t))
+    (%put! st %slide (pick (lit slide) (lit quick)))
     (%put! st %band 0)
     (%put! st %record-path (opt (lit record) (record-path)))
     (%put! st %daily (opt (lit daily) (pair (daily-path) daily-fetch)))
@@ -732,8 +754,8 @@
 (def %times (list (pair "1" 1) (pair "2" 2) (pair "5" 5) (pair "0" 10)))
 
 ; KEY pressed with the settings shown: w b a the side you play, a time's
-; key the engine's time, v j t s l as in the game, c the board's next
-; look and (board NAME) that one; any other closes the box.
+; key the engine's time, v j t s l as in the game, o the board box, h the
+; sound and (sound S) that one; any other closes the box.
 (def %settings-key!
   (fn (_ st key)
     (def time (if (str? key) (List find (fn (_ t) (str=? (first t) key)) %times) ()))
@@ -747,8 +769,7 @@
       ((%is? key "t") (%put! st %show-think (not (%get st %show-think))))
       ((%is? key "s") (%suggest! st))
       ((%is? key "l") (%analyse! st))
-      ((%is? key "c") (%board! st ""))
-      ((if (pair? key) (eq? (first key) (lit board)) #f) (%board! st (List ref 1 key)))
+      ((%is? key "o") (%put! st %board-box #t))
       ((%is? key "h") (do (%put! st %sound (%next-of %sounds (%get st %sound))) (%store! st (lit sound))))
       ((if (pair? key) (eq? (first key) (lit sound)) #f) (do (%put! st %sound (List ref 1 key)) (%store! st (lit sound))))
       (#t (%put! st %settings #f)))))
@@ -786,10 +807,7 @@
             "The engine thinks"
             (List map (fn (_ t) (list (Str8 append (io-display-to-str (rest t)) " s") (first t) (= secs (rest t)))) %times))
           (%pills-item "v        turn the board" "The board" (list (list "Turn" "v" #f)))
-          (%pills-item (Str8 append "c        the board's look: " (first (%get st %theme)))
-            "Its look"
-            (List map (fn (_ n) (list n (list (lit board) n) (str=? n (first (%get st %theme)))))
-              (List reject (fn (_ n) (str=? n "ascii")) (tui-theme-names))))
+          (%pills-item "o        the board's look, marks and pieces" "Its look and marks" (list (list "Choose" "o" #f)))
           (%pills-item (Str8 append "h        sound in a window: " (%sound-name (%get st %sound)))
             "Sound"
             (List map (fn (_ s) (list (%sound-name s) (list (lit sound) s) (eq? s (%get st %sound)))) %sounds))
@@ -799,6 +817,61 @@
           (%toggle-item "l" "analysis" "Analysis" (%get st %analyse))
           (%line-item "")
           (%line-item "any other key: back to the game"))))
+
+; --- the board box ------------------------------------------------------------------
+
+; Setting SLOT, kept as NAME, to V.
+(def %set!
+  (fn (_ st slot name v) (%put! st slot v) (%store! st name)))
+
+; KEY pressed with the board box shown: c the next look and (board NAME)
+; that one, k m x g a setting on or off, d the next slide and (slide S)
+; that one, p letters or figures and (pieces P) those; any other goes back
+; to the settings.
+(def %board-key!
+  (fn (_ st key)
+    (def keyed? (fn (_ head) (if (pair? key) (eq? (first key) head) #f)))
+    (def next-slide
+      (fn (_) ((fn (_ at) (first (if (if (null? at) #t (null? (rest at))) (first %slides) (first (rest at)))))
+               (List drop-while (fn (_ s) (not (eq? (first s) (%get st %slide)))) %slides))))
+    (match
+      ((%is? key "c") (%board! st ""))
+      ((keyed? (lit board)) (%board! st (List ref 1 key)))
+      ((%is? key "k") (%set! st %coords (lit coords) (not (%get st %coords))))
+      ((%is? key "m") (%set! st %mark-last (lit mark-last) (not (%get st %mark-last))))
+      ((%is? key "x") (%set! st %mark-check (lit mark-check) (not (%get st %mark-check))))
+      ((%is? key "g") (%set! st %mark-moves (lit mark-moves) (not (%get st %mark-moves))))
+      ((%is? key "d") (%set! st %slide (lit slide) (next-slide)))
+      ((keyed? (lit slide)) (%set! st %slide (lit slide) (List ref 1 key)))
+      ((%is? key "p") (%set! st %letters (lit letters) (not (%get st %letters))))
+      ((keyed? (lit pieces)) (%set! st %letters (lit letters) (eq? (List ref 1 key) (lit letters))))
+      (#t (%put! st %board-box #f)))))
+
+(def %board-items
+  (fn (_ st)
+    (def slide (Assoc find (%get st %slide) %slides))
+    (def letters (%get st %letters))
+    (list (%line-item "The board") (%line-item "")
+          (%pills-item (Str8 append "c        its look: " (first (%get st %theme)))
+            "Its look"
+            (List map (fn (_ n) (list n (list (lit board) n) (str=? n (first (%get st %theme)))))
+              (List reject (fn (_ n) (str=? n "ascii")) (tui-theme-names))))
+          (%toggle-item "k" "the ranks and files named" "Coordinates" (%get st %coords))
+          (%toggle-item "m" "the last move marked" "The last move" (%get st %mark-last))
+          (%toggle-item "x" "a king in check marked" "A king in check" (%get st %mark-check))
+          (%toggle-item "g" "where a piece can go marked" "Where a piece can go" (%get st %mark-moves))
+          (%pills-item (Str8 append "d        a move slides: " (List ref 2 slide))
+            "A move slides"
+            (List map (fn (_ s) (list (List ref 2 s) (list (lit slide) (first s)) (eq? (first s) (first slide)))) %slides))
+          (%pills-item (Str8 append "p        the pieces: " (if letters "letters" "figures"))
+            "The pieces"
+            (list (list "figures" (list (lit pieces) (lit figures)) (not letters))
+                  (list "letters" (list (lit pieces) (lit letters)) letters)))
+          (%line-item "")
+          (%line-item "any other key: back to the settings"))))
+
+; The milliseconds a move slides in a window.
+(def tui-slide-ms (fn (_ st) (List ref 1 (Assoc find (%get st %slide) %slides))))
 
 ; Fetch the puzzle of the day once the screen says so: the fetch takes
 ; seconds.
@@ -992,6 +1065,7 @@
     (match
       ((not (null? (%get st %command))) (%command-key! st key))
       ((%get st %choose) (%choose-key! st key))
+      ((%get st %board-box) (%board-key! st key))
       ((%get st %settings) (%settings-key! st key))
       ((%get st %help) (%put! st %help #f))
       ((not (null? (%get st %promo))) (%promo-key! st key))
@@ -1021,7 +1095,7 @@
       ((%is? key "v") (%put! st %view (- 8 (%get st %view))))
       ((%is? key "w") (%swap! st))
       ((%is? key "t") (%put! st %show-think (not (%get st %show-think))))
-      ((%is? key "p") (%put! st %letters (not (%get st %letters))))
+      ((%is? key "p") (%set! st %letters (lit letters) (not (%get st %letters))))
       ((%is? key "l") (%analyse! st))
       ((%is? key ":") (%put! st %command ""))
       ((%is? key "z") (%puzzle-key! st))
@@ -1237,11 +1311,11 @@
     (def hint (%get st %marked))
     (match
       ((< 0 (%promo-kind-at st sq)) (lit sel))
-      ((if (= (piece-kind pc) KING) (if (= (piece-colour pc) (pos-side p)) (in-check? p) #f) #f) (lit check))
+      ((if (%get st %mark-check) (if (= (piece-kind pc) KING) (if (= (piece-colour pc) (pos-side p)) (in-check? p) #f) #f) #f) (lit check))
       ((= sq (%get st %sel)) (lit sel))
       ((if (%get st %cursor-on) (= sq (%get st %cursor)) #f) (lit cur))
       ((if (< 0 hint) (if (= sq (move-from hint)) #t (= sq (move-to hint))) #f) (lit hint))
-      ((if (< 0 last) (if (= sq (move-from last)) #t (= sq (move-to last))) #f) (lit last))
+      ((if (if (%get st %mark-last) (< 0 last) #f) (if (= sq (move-from last)) #t (= sq (move-to last))) #f) (lit last))
       (#t (lit plain)))))
 
 (def %mark-colours (list (pair (lit plain) 0) (pair (lit last) 2) (pair (lit sel) 4) (pair (lit cur) 6) (pair (lit hint) 8)))
@@ -1269,7 +1343,7 @@
     (def shown (%shown st))
     (def p (first shown))
     (def last (rest shown))
-    (def targets (if (if (< (%get st %sel) 0) #t (not (null? (%get st %promo)))) ()
+    (def targets (if (if (< (%get st %sel) 0) #t (if (not (%get st %mark-moves)) #t (not (null? (%get st %promo))))) ()
                    (List map move-to (%moves-from st (%get st %sel)))))
     (%put! st %marked (%hint-shown st))
     (List for-each
@@ -1299,17 +1373,18 @@
         (when (if (< 0 pc) (List includes? sq targets) #f) (dot (- cx 1) "x" 14)))
       (List range 0 64))
     ; ranks down the left, files along the bottom
-    (List for-each
-      (fn (_ r)
-        (Screen put screen (+ %top (* r h) (int/ h 2)) 0
-          (io-display-to-str (if (= (%get st %view) 0) (- 8 r) (+ r 1))) (Style make (list (lit dim)) () ())))
-      (List range 0 8))
-    (List for-each
-      (fn (_ c)
-        (Screen put screen (+ %top (* 8 h)) (+ %left (* c w) (int/ w 2))
-          (List ref (if (= (%get st %view) 0) c (- 7 c)) (list "a" "b" "c" "d" "e" "f" "g" "h"))
-          (Style make (list (lit dim)) () ())))
-      (List range 0 8))))
+    (when (%get st %coords)
+      (do (List for-each
+            (fn (_ r)
+              (Screen put screen (+ %top (* r h) (int/ h 2)) 0
+                (io-display-to-str (if (= (%get st %view) 0) (- 8 r) (+ r 1))) (Style make (list (lit dim)) () ())))
+            (List range 0 8))
+          (List for-each
+            (fn (_ c)
+              (Screen put screen (+ %top (* 8 h)) (+ %left (* c w) (int/ w 2))
+                (List ref (if (= (%get st %view) 0) c (- 7 c)) (list "a" "b" "c" "d" "e" "f" "g" "h"))
+                (Style make (list (lit dim)) () ())))
+            (List range 0 8))))))
 
 ; The hint the board marks: one asked for, else the engine's first
 ; suggestion for the game's position, else 0.
@@ -1659,7 +1734,8 @@
           (Style make (if (if (null? (%get st %command)) (str=? (%get st %input) "") #f) (list (lit dim)) ()) () ()))
         (when (%get st %help) (%draw-help! st screen))
         (when (%get st %choose) (%draw-choice! st screen))
-        (when (%get st %settings) (%draw-box! st screen 58 (List map first (%settings-items st))))))))
+        (when (%get st %settings)
+          (%draw-box! st screen 58 (List map first (if (%get st %board-box) (%board-items st) (%settings-items st)))))))))
 
 ; How many of the library's puzzles have each theme in each band, read
 ; the first time the choice is shown: see puzzle-counts.
@@ -1749,7 +1825,11 @@
           (pair (lit sel) sel)
           (pair (lit targets) (if (if (< sel 0) #t promo) () (List map move-to (%moves-from st sel))))
           (pair (lit hint) (%get st %marked))
-          (pair (lit check) (if (in-check? p) (king) -1))
+          (pair (lit check) (if (if (%get st %mark-check) (in-check? p) #f) (king) -1))
+          (pair (lit mark-last) (%get st %mark-last))
+          (pair (lit mark-moves) (%get st %mark-moves))
+          (pair (lit coords) (%get st %coords))
+          (pair (lit letters) (%get st %letters))
           (pair (lit promo) (if promo (%promo-choices st) ()))
           (pair (lit share) (first a))
           (pair (lit score) (List ref 1 a))
@@ -1779,7 +1859,9 @@
           (pair (lit result) (if (null? over) () (first over)))
           (pair (lit solved) (if (null? (%get st %puzzle)) () (%pz st 7)))
           (pair (lit help) (%get st %help))
-          (pair (lit choice) (match ((%get st %choose) (%choice-items st)) ((%get st %settings) (%settings-items st)) (#t ())))
+          (pair (lit choice)
+            (match ((%get st %choose) (%choice-items st)) ((%get st %board-box) (%board-items st)) ((%get st %settings) (%settings-items st))
+                   (#t ())))
           (pair (lit puzzle) (not (null? (%get st %puzzle))))
           (pair (lit board) (first (%get st %theme)))
           ; what m does now: shows a puzzle's move, plays your move for
@@ -1787,7 +1869,7 @@
           (pair (lit m-does) (match ((not (null? (%get st %puzzle))) (lit show)) ((tui-engine-to-move? st) (lit stop)) (#t (lit play))))
           (pair (lit review) (%get st %review)))))
 
-(provide chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-analysing? tui-message!
+(provide chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
   tui-draw! tui-puzzles! tui-puzzle-lines! tui-work! tui-theme tui-theme-names tui-scored! tui-unscored tui-suggest-wanted
   tui-suggestion! tui-suggested! tui-view tui-sel tui-cues-take! tui-sound)

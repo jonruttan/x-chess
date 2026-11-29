@@ -38,7 +38,7 @@
 (import chess/board move-from move-to)
 (import chess/player player-think player-quit!)
 (import chess/search search-best search-excluding)
-(import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-analysing? tui-message!
+(import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
   tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-view tui-sel
   tui-cues-take! tui-sound)
@@ -85,7 +85,6 @@
 
 (def %ms (fn (_) ((fn (_ t) (+ (* 1000 (first t)) (int/ (rest t) 1000))) (Sys time-of-day))))
 
-(def %slide-ms 170)
 (def %frame-ms 16)
 
 ; --- keys ---------------------------------------------------------------------------
@@ -308,7 +307,8 @@
     (%put! w %view v)
     (%follow! w v now)
     (def s (%get w %slide))
-    (def t (if (null? s) 1000 (int/ (* 1000 (- now (List ref 2 s))) %slide-ms)))
+    (def slide-ms (tui-slide-ms (%get w %st)))
+    (def t (if (if (null? s) #t (= slide-ms 0)) 1000 (int/ (* 1000 (- now (List ref 2 s))) slide-ms)))
     (when (< 999 t) (%put! w %slide ()))
     (Vector set! 3 (if (< 999 t) () (list (first s) (List ref 1 s) t)) ui)
     (def moving (gui-draw! (%get w %gui) v ui))

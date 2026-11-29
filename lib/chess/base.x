@@ -23,7 +23,7 @@
 (import chess/player player-builtin player-start player-name player-builtin? player-think
   player-new-game! player-quit!)
 (import chess/match match-run)
-(import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-analysing? tui-message!
+(import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key? tui-draw!
   tui-puzzles! tui-puzzle-lines! tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested!
   tui-view tui-sel tui-cues-take! tui-sound)
@@ -59,7 +59,7 @@
   move-san moves-san move-parse
   game-new game-pos game-start game-fen game-moves game-play! game-undo! game-repeats game-result game-movetext
   game-pgn player-builtin player-start player-name player-builtin? player-think player-new-game! player-quit!
-  match-run tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-analysing? tui-message!
+  match-run tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key? tui-draw!
   tui-puzzles! tui-puzzle-lines! tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested!
   tui-view tui-sel tui-cues-take! tui-sound sound-voices sound-render sound-make sound-play! sound-close! gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-square gui-scale window-run

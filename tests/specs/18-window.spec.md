@@ -131,21 +131,29 @@ window's events, needs a window and is not run here.
 (('key "1") ('key "x") ('key ">") ('box) ('key 'escape))"Puzzles, rated below 1000"()
 ```
 
-### the settings: the side you play, the engine's time, the board's look, the toggles; another key closes them
+### the settings: the side you play, the engine's time, the toggles, the board box; another key closes each
 
 ```chess
 (def st (tui-make ()))
 (tui-key! st ",")
 (def pills (fn (_) (List map (fn (_ it) (List map (fn (_ p) (list (first p) (List ref 2 p))) (List ref 3 it))) (rest (Assoc find (lit choice) (tui-view st))))))
-(List for-each (fn (_ k) (tui-key! st k)) (list "b" "2" "j" (list (lit board) "slate")))
+(List for-each (fn (_ k) (tui-key! st k)) (list "b" "2" "j"))
 (write (List reject null? (pills)))
+(newline)
+(List for-each (fn (_ k) (tui-key! st k)) (list "o" (list (lit board) "slate")))
+(write (List reject null? (pills)))
+(newline)
 (write (list (tui-ms st) (rest (Assoc find (lit view) (tui-view st))) (rest (Assoc find (lit board) (tui-view st)))))
+(tui-key! st (lit escape))
+(write (List length (rest (Assoc find (lit choice) (tui-view st)))))
 (tui-key! st "q")
 (write (list (rest (Assoc find (lit choice) (tui-view st))) (tui-quit? st)))
 ```
 ---
 ```output
-((("White" #f) ("Black" #t) ("Both" #f)) (("1 s" #f) ("2 s" #t) ("5 s" #f) ("10 s" #f)) (("Turn" #f)) (("wood" #f) ("marble" #f) ("slate" #t) ("green" #f) ("blue" #f) ("grey" #f)) (("off" #f) ("soft" #f) ("full" #t)) (("on" #t)) (("on" #t)) (("off" #f)) (("off" #f)))(2000 8 "slate")(() #f)
+((("White" #f) ("Black" #t) ("Both" #f)) (("1 s" #f) ("2 s" #t) ("5 s" #f) ("10 s" #f)) (("Turn" #f)) (("Choose" #f)) (("off" #f) ("soft" #f) ("full" #t)) (("on" #t)) (("on" #t)) (("off" #f)) (("off" #f)))
+((("wood" #f) ("marble" #f) ("slate" #t) ("green" #f) ("blue" #f) ("grey" #f)) (("on" #t)) (("on" #t)) (("on" #t)) (("on" #t)) (("off" #f) ("quick" #t) ("slow" #f)) (("figures" #t) ("letters" #f)))
+(2000 8 "slate")13(() #f)
 ```
 
 ### the game's end has buttons: a new game, a move taken back
