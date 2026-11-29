@@ -9,7 +9,7 @@
 ; The loop chess/app runs on a terminal, run over a window's events:
 ; FRONT is Sdl, or Web for a browser tab, which answer the same
 ; messages.  chess/tui keeps the game and says what a key does;
-; chess/gui draws it.
+; chess/gui draws it; chess/sound plays what it cues.
 ;
 ; It opens on the start card, unless on puzzles: the first key or click
 ; takes it down.
@@ -40,8 +40,10 @@
 (import chess/search search-best search-excluding)
 (import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
-  tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-view tui-sel)
+  tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-view tui-sel
+  tui-cues-take! tui-sound)
 (import chess/gui gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-scale)
+(import chess/sound sound-make sound-play! sound-close!)
 
 ; --- the window's state ------------------------------------------------------------
 ;
@@ -70,7 +72,9 @@
 (def %stale 18)    ; whether the game may have changed since the view was made: a
                    ; frame for the pointer alone draws the view it has
 (def %intro 19)    ; whether the start card is up: the first key or click takes it down
-(def %slots 20)
+(def %sound 20)    ; the sounds, as chess/sound makes them, or ()
+(def %loud 21)     ; the loudness they were made at
+(def %slots 22)
 
 (def %get (fn (_ w i) (Vector ref i w)))
 (def %put! (fn (_ w i v) (Vector set! i v w)))
@@ -281,12 +285,24 @@
                v))
        (rest (Assoc find (lit strips) v))))))
 
+; The cues due heard, the sounds made again first when the loudness asked
+; for has changed.
+(def %heard!
+  (fn (_ w)
+    (def st (%get w %st))
+    (unless (eq? (tui-sound st) (%get w %loud))
+      (do (sound-close! (%get w %sound))
+          (%put! w %sound (sound-make (%get w %front) (tui-sound st)))
+          (%put! w %loud (tui-sound st))))
+    (List for-each (fn (_ name) (sound-play! (%get w %sound) name)) (tui-cues-take! st))))
+
 ; Draw the window now: whether the picture is still moving.
 (def %frame!
   (fn (_ w)
     (def now (%ms))
     (when (< 1000 (- now (%get w %checked))) (%rescale! w))
-    (def v (if (%get w %stale) (%with-intro w (tui-view (%get w %st))) (%get w %view)))
+    (def fresh (%get w %stale))
+    (def v (if fresh (%with-intro w (tui-view (%get w %st))) (%get w %view)))
     (%put! w %stale #f)
     (def ui (%get w %ui))
     (%put! w %view v)
@@ -300,6 +316,8 @@
     ((%get w %front) show! (%get w %win) (List ref 2 (gui-canvas (%get w %gui))))
     ((fn (_ took) (when (< 50 took) (%note! w (Str8 append "showing the frame took " (io-display-to-str took) " ms"))))
      (- (%ms) shown))
+    ; heard once the frame is shown: the first makes the sounds, which takes a while
+    (when fresh (%heard! w))
     (%put! w %drawn now)
     ; a slide's first frame draws the picture between moves again, which
     ; takes a while: the slide is timed from when that frame is shown
@@ -494,12 +512,15 @@
     (%put! w %pumped (%ms))
     (%put! w %checked 0)
     (%put! w %intro #t)
+    (%put! w %sound ())
+    (%put! w %loud (lit none))
     (%put! w %win (front scaling! (front open "x-chess" (gui-width) (gui-height) 1) (lit fit)))
     ; a window opened from a terminal is left behind it, the keyboard with
     ; the terminal
     (when (eq? front Sdl) (Sdl raise! (%get w %win)))
     (%rescale! w)
     (def failed (guard (e e) (do (%loop w) ())))
+    (sound-close! (%get w %sound))
     (front close (%get w %win))
     (unless (null? (%get w %log)) (guard (e ()) (File close (%get w %log))))
     (player-quit! (tui-engine (%get w %st)))

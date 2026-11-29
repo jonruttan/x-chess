@@ -8,6 +8,7 @@ Universal Chess Interface for chess GUIs and other engines.
 
     x -l chess -- [--white|--black|--both] [--fen FEN] [--time SECONDS] [--depth N] [--think] [--engine CMD] [--line] [--letters] [--coach]
                   [--board wood|marble|slate|green|blue|grey|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]
+                  [--sound off|soft|full]
     x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]
     x -l chess -- --uci
     x -l chess -- --perft N [--fen FEN]
@@ -118,6 +119,12 @@ and the settings change it.  Wood, marble and slate are drawn as the
 materials: wood with its grain, marble with a vein to a square, slate
 with a finer light, each lit unevenly, with seams between the squares
 and a bevelled frame.  Green, blue and grey are plain colour.
+
+The window and the tab are heard as well, the sounds made by x's own
+synthesizer: a piece set down, a capture, a castle, a check, a move
+refused, and the end of a game (won, lost or drawn) or of a puzzle
+solved.  `--sound off`, `soft` or `full` (the default) says how loud,
+and the settings change it (h).
 
 ## The score
 
