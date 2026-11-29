@@ -69,6 +69,32 @@ and `:` takes a command: `fen FEN`, `time S`, `depth N`, `engine CMD`,
 `puzzle [THEME|daily]`, `puzzles FILE [THEME] [LOW-HIGH]`, `coach`,
 `suggest`, `board [NAME]`.
 
+## Settings kept
+
+What the settings box and the puzzles box choose is kept between runs:
+the side you play, the engine's time, the board's look, the coach,
+suggested moves, the order puzzles are set in and whether those solved
+are passed over.  Each is stored when it is changed, in the box or by
+the key or command that shares its toggle (`j`, `s`, `:coach`,
+`:suggest`, `:board`), and read back at the next start.  An option
+given on the command line (`--black`, `--time`, `--board`, `--coach`,
+`--unsolved`, `--random`, `--one`) holds for that run and leaves the
+stored setting as it was.
+
+They are kept in `$X_CHESS_SETTINGS`, else `settings.xon` in
+`$XDG_CONFIG_HOME/x-chess` or `~/.config/x-chess`, a form a setting:
+
+    (side black)
+    (ms 2000)
+    (board "marble")
+    (coach on)
+    (suggest off)
+    (order random)
+    (skip on)
+
+A file that is not there or does not read gives the defaults, as does a
+setting that is not one of its values.
+
 ## In a window
 
 `--window` plays the same game in a window of its own, through SDL3;

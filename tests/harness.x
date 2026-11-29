@@ -87,3 +87,16 @@
   (fn (_ times)
     (def left times)
     (fn (_) ((fn (_ t) (unless (null? (rest left)) (set! left (rest left))) t) (first left)))))
+
+; The lines of the box KEY opens in ST that begin with one of STARTS,
+; the box closed again after.
+(def spec-box-lines
+  (fn (_ st key starts)
+    (tui-key! st key)
+    (def items (rest (Assoc find (lit choice) (tui-view st))))
+    (tui-key! st (lit escape))
+    (List filter (fn (_ l) (List any? (fn (_ s) (Str8 starts? s l)) starts)) (List map first items))))
+
+; A scratch file's path, the file there and empty.
+(def spec-scratch
+  (fn (_ prefix) ((fn (_ t) (File close (first t)) (rest t)) (File temp prefix))))

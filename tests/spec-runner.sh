@@ -81,6 +81,10 @@ export SPEC_BATCH="${SPEC_BATCH:-1}"
 # record of its own, never the one in ~/.cache/x-chess.
 X_CHESS_RECORD=/dev/null; export X_CHESS_RECORD
 
+# The settings are kept nowhere: a spec that keeps them names a file of
+# its own, never the one in ~/.config/x-chess.
+X_CHESS_SETTINGS=/dev/null; export X_CHESS_SETTINGS
+
 # A spec file's time limit.  13-tables builds the three endgame tables,
 # about 190 s of processor time on an M-series Mac and more on a hosted
 # Linux runner.  x-python sets the same knob.

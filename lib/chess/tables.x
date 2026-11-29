@@ -39,7 +39,7 @@
 
 (import x/sys/gc)
 (import x/sys/file)
-(import x/core/doors int+ int- int* int< int= int& int>> obj-ref obj-set! str-make str->ptr ptr-ref ptr-set!)
+(import x/core/doors int+ int- int* int< int= int& int>> obj-ref obj-set! str-make str-byte-sub str->ptr ptr-ref ptr-set!)
 (import chess/board pos-piece pos-side pos-castle pos-king pos-phase)
 
 ; --- squares 0 to 63, a1 to h8 -----------------------------------------------
@@ -505,10 +505,21 @@
            ((not (null? home)) (Str8 append home "/.cache/x-chess"))
            (#t ()))))
 
-; Make DIR, and ~/.cache before it, where they are not there.
+; The directory x-chess keeps its settings in, $XDG_CONFIG_HOME/x-chess
+; or ~/.config/x-chess, or () when there is none to name.
+(def chess-config-dir
+  (fn (_)
+    (def config (chess-env "XDG_CONFIG_HOME"))
+    (def home (chess-env "HOME"))
+    (match ((not (null? config)) (Str8 append config "/x-chess"))
+           ((not (null? home)) (Str8 append home "/.config/x-chess"))
+           (#t ()))))
+
+; Make DIR, and the directory it is in before it, where they are not there.
 (def chess-dir-make!
   (fn (_ dir)
-    (unless (null? (chess-env "HOME")) (guard (e ()) (File mkdir (Str8 append (chess-env "HOME") "/.cache"))))
+    ((fn (_ i) (unless (if (null? i) #t (= i 0)) (guard (e ()) (File mkdir (str-byte-sub dir 0 i)))))
+     (Str8 last-index-of "/" dir))
     (guard (e ()) (File mkdir dir))))
 
 ; The directory tables are kept in, or () when there is none to name.
@@ -717,4 +728,4 @@
     (match ((int= side strong) (%get (obj-ref tb 3) i))
            (#t (int- 0 (%get (obj-ref tb 4) i))))))
 
-(provide chess/tables chess-env chess-cache-dir chess-dir-make! tables-dir tables-allow-build! tables-load! tables-build! tables-loaded? tables-longest tables-men table-probe)
+(provide chess/tables chess-env chess-cache-dir chess-config-dir chess-dir-make! tables-dir tables-allow-build! tables-load! tables-build! tables-loaded? tables-longest tables-men table-probe)
