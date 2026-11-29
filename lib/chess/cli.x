@@ -61,7 +61,7 @@
 (def %usage
   (Str8 join "\n"
     (list "usage: x -l chess -- [--white|--black|--both] [--fen FEN] [--time SECONDS] [--depth N] [--think] [--engine CMD] [--line] [--letters] [--coach]"
-          "                         [--board wood|green|blue|grey|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]"
+          "                         [--board wood|marble|slate|green|blue|grey|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]"
           "       x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]"
           "       x -l chess -- --uci"
           "       x -l chess -- --perft N [--fen FEN]"
@@ -73,7 +73,7 @@
           "the pieces as letters, --coach judges your moves against the engine's."
           "--window plays it in a window, pieces clicked or dragged; --web in a browser tab"
           "instead, its address printed, --listen ADDRESS[:PORT] where to listen (127.0.0.1, 8080 on)."
-          "--board draws the board in a theme: wood (the default), green, blue, grey, or ascii,"
+          "--board draws the board in a look: wood (the terminal's default), marble, slate, green (the window's), blue, grey, or ascii,"
           "letters and no colour."
           "--puzzle sets the board's puzzles from the 2,342 x-chess ships, cut from the lichess"
           "puzzle database, easiest first; --puzzles FILE those of a CSV of that database."

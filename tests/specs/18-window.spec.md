@@ -131,21 +131,21 @@ window's events, needs a window and is not run here.
 (('key "1") ('key "x") ('key ">") ('box) ('key 'escape))"Puzzles, rated below 1000"()
 ```
 
-### the settings: the side you play, the engine's time, the toggles; another key closes them
+### the settings: the side you play, the engine's time, the board's look, the toggles; another key closes them
 
 ```chess
 (def st (tui-make ()))
 (tui-key! st ",")
 (def pills (fn (_) (List map (fn (_ it) (List map (fn (_ p) (list (first p) (List ref 2 p))) (List ref 3 it))) (rest (Assoc find (lit choice) (tui-view st))))))
-(List for-each (fn (_ k) (tui-key! st k)) (list "b" "2" "j"))
+(List for-each (fn (_ k) (tui-key! st k)) (list "b" "2" "j" (list (lit board) "slate")))
 (write (List reject null? (pills)))
-(write (list (tui-ms st) (rest (Assoc find (lit view) (tui-view st)))))
+(write (list (tui-ms st) (rest (Assoc find (lit view) (tui-view st))) (rest (Assoc find (lit board) (tui-view st)))))
 (tui-key! st "q")
 (write (list (rest (Assoc find (lit choice) (tui-view st))) (tui-quit? st)))
 ```
 ---
 ```output
-((("White" #f) ("Black" #t) ("Both" #f)) (("1 s" #f) ("2 s" #t) ("5 s" #f) ("10 s" #f)) (("Turn" #f)) (("on" #t)) (("on" #t)) (("off" #f)) (("off" #f)))(2000 8)(() #f)
+((("White" #f) ("Black" #t) ("Both" #f)) (("1 s" #f) ("2 s" #t) ("5 s" #f) ("10 s" #f)) (("Turn" #f)) (("wood" #f) ("marble" #f) ("slate" #t) ("green" #f) ("blue" #f) ("grey" #f)) (("on" #t)) (("on" #t)) (("off" #f)) (("off" #f)))(2000 8 "slate")(() #f)
 ```
 
 ### the game's end has buttons: a new game, a move taken back
@@ -165,7 +165,7 @@ window's events, needs a window and is not run here.
 ### the squares drawn in their colours
 
 ```chess
-(def st (tui-make ()))
+(def st (tui-make (list (pair (lit board) "green"))))
 (import gfx/canvas)
 (def g (gui-make 1))
 (gui-draw! g (tui-view st) (Vector of -1 -1 -1 ()))
@@ -177,10 +177,30 @@ window's events, needs a window and is not run here.
 (1180 760 (122 149 113 255) (234 226 206 255))
 ```
 
+### the board's looks: each has squares of its own, and a look is drawn the same every time
+
+```chess
+(import gfx/canvas)
+(def g (gui-make 1))
+(def px
+  (fn (_ name)
+    (gui-draw! g (tui-view (tui-make (list (pair (lit board) name)))) (Vector of -1 -1 -1 ()))
+    (Canvas pixel (gui-canvas g) 96 500)))
+(def wood (px "wood"))
+(def marble (px "marble"))
+(def slate (px "slate"))
+(write (list (px "green") (equal? wood (px "wood"))
+             (List map (fn (_ p) (equal? (first p) (rest p))) (list (pair wood marble) (pair wood slate) (pair marble slate)))))
+```
+---
+```output
+((122 149 113 255) #t (#f #f #f))
+```
+
 ### drawn at 2, the picture is twice as wide and high, and a point of it is read at 1
 
 ```chess
-(def st (tui-make ()))
+(def st (tui-make (list (pair (lit board) "green"))))
 (import gfx/canvas)
 (def g (gui-make 2))
 (def v (tui-view st))

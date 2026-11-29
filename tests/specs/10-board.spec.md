@@ -160,7 +160,7 @@ Too small: x-chess needs 52 by 14.
              (said (list "b" "o" "a" "r" "d" " " "z" "a" "p"))))
 ```
 ---
-    ("The green board." "The ascii board." "The wood board." "No such board: zap.  They are wood, green, blue, grey, ascii.")
+    ("The marble board." "The ascii board." "The wood board." "No such board: zap.  They are wood, marble, slate, green, blue, grey, ascii.")
 
 ## moves
 
