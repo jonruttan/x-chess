@@ -19,8 +19,8 @@
 ; The pieces are this file's own outlines, drawn once a size: a profile
 ; a piece is symmetric about, mirrored, or the knight's whole outline,
 ; each with circles and bars added, then lines and dots of detail.  A
-; piece is a shadow, its outline stroked, its body filled over the
-; stroke's inner half, the detail, and a light from the left.
+; piece is flat, as a printed diagram's: its outline stroked, its body
+; filled over the stroke's inner half, and its detail.
 ;
 ; Text is Roboto, set by gfx/face from its outlines: a string set once
 ; as a mask and kept, then stamped in its colour wherever it is wanted.
@@ -239,61 +239,63 @@
 
 ; --- the pieces ----------------------------------------------------------------------
 
+; The pieces are drawn as a printed diagram draws them: flat, each side's
+; in its own colour, with lines of detail and no shading.
+;
 ; Each piece: (HALF PATHS CIRCLES LINES DOTS).  HALF is a profile from the
 ; top middle to the bottom middle, mirrored; PATHS whole outlines; CIRCLES
-; and DOTS (X Y R); LINES open paths of detail.  Every foot is one: two
-; steps out from the body to a base.
-
-(def %foot (list (list 26 80) (list 30 82 30 86 27 87) (list 31 88) (list 35 89 35 94 31 94) (list 0 94)))
-(def %step (list (list -26 87) (list 26 87)))
+; and DOTS (X Y R); LINES open paths of detail.  Every piece stands on a
+; flat base at 90.
 
 (def %pawn
-  (list (List append (list (list 0 19) (list 6 19 11 24 11 30) (list 11 35 8 39 5 41) (list 10 43) (list 13 44 13 48 10 49)
-                           (list 7 49) (list 7 60 13 72 22 78))
-          %foot)
-        () () (list %step (list (list -7 49) (list 7 49))) ()))
+  (list (list (list 0 19) (list 5 19 9 23 9 28) (list 9 32 7 35 4 37) (list 10 40 14 46 14 52) (list 14 57 11 61 8 63)
+              (list 16 68 24 78 25 90) (list 0 90))
+        () () () ()))
 
 (def %rook
-  (list (List append (list (list 0 17) (list 5 17) (list 5 23) (list 12 23) (list 12 17) (list 23 17) (list 23 32) (list 18 36)
-                           (list 18 70) (list 18 74 20 77 23 79))
-          %foot)
-        () () (list %step (list (list -23 32) (list 23 32)) (list (list -18 70) (list 18 70))) ()))
+  (list (list (list 0 15) (list 5 15) (list 5 20) (list 11 20) (list 11 15) (list 22 15) (list 22 28) (list 17 33)
+              (list 17 64) (list 22 70) (list 22 76) (list 27 78) (list 27 90) (list 0 90))
+        () ()
+        (list (list (list -22 28) (list 22 28)) (list (list -17 33) (list 17 33)) (list (list -17 64) (list 17 64))
+              (list (list -22 76) (list 22 76)))
+        ()))
 
 (def %bishop
-  (list (List append (list (list 0 7) (list 3 7 5 9 5 12) (list 5 15 3 16 2 17) (list 11 22 17 32 16 42) (list 15 49 11 53 7 55)
-                           (list 11 57) (list 14 58 14 62 10 63) (list 8 63) (list 9 70 14 75 22 78))
-          %foot)
-        () () (list %step (list (list 6 30) (list -3 41)) (list (list -7 55) (list 7 55)) (list (list -8 63) (list 8 63))) ()))
+  (list (list (list 0 11) (list 3 11 4 13 4 15) (list 4 17 3 18 2 19) (list 9 25 16 34 16 43) (list 16 49 13 54 9 57)
+              (list 13 58) (list 13 63) (list 9 64) (list 12 71 24 79 26 90) (list 0 90))
+        () ()
+        (list (list (list 0 31) (list 0 47)) (list (list -5 38) (list 5 38))
+              (list (list -9 57) (list 9 57)) (list (list -9 64) (list 9 64)))
+        ()))
 
 (def %queen
-  (list (List append (list (list 0 19) (list 5 33) (list 12 21) (list 16 35) (list 25 25) (list 19 53) (list 23 56)
-                           (list 25 57 25 61 22 62) (list 16 62) (list 17 70 19 75 23 79))
-          %foot)
-        () (list (list 0 16 5) (list 12 18 4) (list -12 18 4) (list 25 22 4) (list -25 22 4))
-        (list %step (list (list -19 53) (list 19 53)) (list (list -16 62) (list 16 62))) ()))
+  (list (list (list 0 21) (list 7 42) (list 15 23) (list 20 44) (list 29 31) (list 22 58)
+              (list 24 62 24 64 22 66) (list 26 72 28 80 27 90) (list 0 90))
+        () (list (list 0 17 4) (list 15 19 4) (list -15 19 4) (list 29 27 4) (list -29 27 4))
+        (list (list (list -22 58) (list 22 58)) (list (list -22 66) (list 22 66)) (list (list -27 82) (list 27 82)))
+        ()))
 
 (def %king
-  (list (List append (list (list 0 30) (list 9 27 24 28 25 38) (list 26 46 21 51 18 54) (list 22 57) (list 24 58 24 61 21 62)
-                           (list 16 62) (list 17 70 19 75 23 79))
-          %foot)
-        (list (list (list -3 5) (list 3 5) (list 3 12) (list 10 12) (list 10 18) (list 3 18) (list 3 31) (list -3 31) (list -3 18)
-                    (list -10 18) (list -10 12) (list -3 12)))
-        () (list %step (list (list -18 54) (list 18 54)) (list (list -16 62) (list 16 62))) ()))
+  (list (list (list 0 32) (list 4 24 22 22 27 34) (list 31 44 24 54 20 60) (list 20 66) (list 24 70 27 78 27 90) (list 0 90))
+        (list (list (list -2 7) (list 2 7) (list 2 12) (list 7 12) (list 7 16) (list 2 16) (list 2 32) (list -2 32) (list -2 16)
+                    (list -7 16) (list -7 12) (list -2 12)))
+        ()
+        (list (list (list 0 34) (list 0 60)) (list (list -20 60) (list 20 60)) (list (list -20 66) (list 20 66))
+              (list (list -27 82) (list 27 82)))
+        ()))
 
 (def %knight
   (list ()
-        (list (list (list 2 9) (list 7 13 9 17 9 20) (list 21 23 29 35 29 50) (list 29 61 24 70 22 78)
-                    (list 26 80) (list 30 82 30 86 27 87) (list 31 88) (list 35 89 35 94 31 94)
-                    (list -31 94) (list -35 94 -35 89 -31 88) (list -27 87) (list -30 86 -30 82 -26 80) (list -19 78)
-                    (list -19 68 -11 60 -4 54) (list -2 52 -6 50 -11 50) (list -19 50 -27 52 -31 47)
-                    (list -35 43 -33 37 -28 35) (list -22 29 -13 21 -5 17) (list -3 13 -1 9 2 9)))
-        () (list %step (list (list 7 24) (list 17 28 22 38 22 52))) (list (list -12 30 3) (list -27 41 2))))
+        (list (list (list 2 11) (list 7 15 9 19 9 22) (list 21 25 29 37 29 52) (list 29 66 27 78 27 90)
+                    (list -24 90) (list -24 80 -14 66 -4 56) (list -2 54 -6 52 -11 52) (list -19 52 -27 54 -31 49)
+                    (list -35 45 -33 39 -28 37) (list -22 31 -13 23 -5 19) (list -3 15 -1 11 2 11)))
+        () (list (list (list 7 26) (list 17 30 22 40 22 54))) (list (list -12 32 3) (list -27 43 2))))
 
 (def %pieces (list () %pawn %knight %bishop %rook %queen %king))
 
 ; Body, outline and detail colours: white's, then black's.
-(def %white-colours (list (list 248 244 234) (list 40 36 32) (list 40 36 32)))
-(def %black-colours (list (list 46 46 52) (list 14 14 16) (list 132 132 140)))
+(def %white-colours (list (list 250 249 244) (list 26 26 28) (list 26 26 28)))
+(def %black-colours (list (list 36 36 40) (list 16 16 18) (list 232 232 226)))
 
 ; The outlines of piece KIND at a square of S, moved DX DY 256ths.
 (def %outlines
@@ -305,16 +307,8 @@
       (List map (fn (_ path) (%trace s ox dy path)) (List ref 1 pc))
       (List map (fn (_ c) (%circle (%pt s ox dy (first c) (List ref 1 c)) (%u (List ref 2 c) s))) (List ref 2 pc)))))
 
-; The light a piece is lit by: full on the left, darker to the right.
-(def %shade
-  (fn (_ s)
-    (def cell (match ((< 63 s) 32) ((< 31 s) 16) (#t 8)))
-    (def n (+ 2 (int/ s cell)))
-    (def m (Canvas make n 1))
-    (List for-each (fn (_ i) ((fn (_ v) (Canvas fill! m i 0 1 1 (list v v v))) (- 255 (int/ (* i 60) n)))) (List range 0 n))
-    (pair m cell)))
-
-; Piece PC as a picture S square.
+; Piece PC as a picture S square: its outline stroked, its body filled
+; over the stroke's inner half, then its detail.
 (def %sprite
   (fn (_ pc s)
     (def kind (piece-kind pc))
@@ -323,9 +317,8 @@
     (def ox (* s 128))
     (def c (Canvas make s s))
     (def body (%outlines kind s 0 0))
-    (def outline (%max 300 (int/ (* s 256 5) 100)))
-    (def detail (%max 256 (int/ (* s 256 24) 1000)))
-    (Shape fill! c (%outlines kind s (int/ (* s 256) 40) (int/ (* s 256) 28)) (list 0 0 0 60))
+    (def outline (%max 300 (int/ (* s 256 45) 1000)))
+    (def detail (%max 256 (int/ (* s 256 26) 1000)))
     (Shape strokes! c (List map (fn (_ o) (pair #t o)) body) outline (List ref 1 colours))
     (Shape fill! c body (first colours))
     (unless (null? (List ref 3 spec))
@@ -333,7 +326,6 @@
     (unless (null? (List ref 4 spec))
       (Shape fill! c (List map (fn (_ d) (%circle (%pt s ox 0 (first d) (List ref 1 d)) (%u (List ref 2 d) s))) (List ref 4 spec))
         (List ref 2 colours)))
-    ((fn (_ sh) (Canvas light! c 0 0 s s (first sh) (rest sh))) (%shade s))
     c))
 
 ; Every piece at S: a Vector by piece code.
