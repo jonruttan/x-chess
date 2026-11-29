@@ -447,8 +447,8 @@
     (when (eq? front Sdl) (Sdl hint! "SDL_VIDEO_MAC_FULLSCREEN_SPACES" "0"))
     (def w (Vector make %slots ()))
     (%put! w %front front)
-    ; a window's board is green unless a look is asked for
-    (%put! w %st (tui-make (if (null? (Assoc find (lit board) opts)) (pair (pair (lit board) "green") opts) opts)))
+    ; a window's board is green unless a look is asked for or stored
+    (%put! w %st (tui-make (pair (pair (lit board-default) "green") opts)))
     (%put! w %gui (gui-make 1))
     (%put! w %ui (Vector of -1 -1 -1 () ()))
     (%changed! w)

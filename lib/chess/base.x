@@ -16,7 +16,7 @@
 (import chess/search MATE evaluate search-best search-excluding best-move mate-score? mate-in)
 (import chess/mate mate-find mate-forced)
 (import chess/book polyglot-key polyglot-hex book-moves book-pick book-current book-use!)
-(import chess/tables chess-env chess-cache-dir chess-dir-make! tables-dir tables-allow-build! tables-load! tables-build! tables-loaded? tables-longest tables-men table-probe)
+(import chess/tables chess-env chess-cache-dir chess-config-dir chess-dir-make! tables-dir tables-allow-build! tables-load! tables-build! tables-loaded? tables-longest tables-men table-probe)
 (import chess/san move-san moves-san move-parse)
 (import chess/game game-new game-pos game-start game-fen game-moves game-play! game-undo! game-repeats game-result game-movetext
   game-pgn)
@@ -32,6 +32,7 @@
   puzzle-themes puzzle-mate-in puzzle-has? puzzle-filter puzzle-range puzzle-library puzzle-in? puzzle-lines puzzle-counts puzzle-count
   puzzle-file-lines puzzle-line-id puzzle-parsed puzzle-shuffled puzzle-one)
 (import chess/record record-path record-load record-add! record-solved? record-played? record-best record-unsolved record-score)
+(import chess/settings settings-path settings-load settings-store!)
 (import chess/daily daily-url daily-path daily-fetch daily-from-text daily-get)
 (import chess/app app-run)
 (import chess/gui gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-square gui-scale)
@@ -53,7 +54,7 @@
   attacked? in-check? gen-moves make! make-checked! unmake! legal-moves perft
   MATE evaluate search-best search-excluding best-move mate-score? mate-in mate-find mate-forced
   polyglot-key polyglot-hex book-moves book-pick book-current book-use!
-  chess-env chess-cache-dir chess-dir-make! tables-dir tables-allow-build! tables-load! tables-build! tables-loaded? tables-longest tables-men table-probe
+  chess-env chess-cache-dir chess-config-dir chess-dir-make! tables-dir tables-allow-build! tables-load! tables-build! tables-loaded? tables-longest tables-men table-probe
   move-san moves-san move-parse
   game-new game-pos game-start game-fen game-moves game-play! game-undo! game-repeats game-result game-movetext
   game-pgn player-builtin player-start player-name player-builtin? player-think player-new-game! player-quit!
@@ -66,6 +67,7 @@
   puzzle-themes puzzle-mate-in puzzle-has? puzzle-filter puzzle-range puzzle-library puzzle-in? puzzle-lines puzzle-counts puzzle-count
   puzzle-file-lines puzzle-line-id puzzle-parsed puzzle-shuffled puzzle-one
   record-path record-load record-add! record-solved? record-played? record-best record-unsolved record-score
+  settings-path settings-load settings-store!
   daily-url daily-path daily-fetch daily-from-text daily-get
   app-run
   show-board chess-version uci-run uci-think-ms play-run chess-main chess-options

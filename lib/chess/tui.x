@@ -40,6 +40,7 @@
 (import chess/record record-path record-load record-add! record-solved? record-played? record-best record-unsolved
   record-score)
 (import chess/daily daily-path daily-fetch daily-get)
+(import chess/settings settings-path settings-load settings-store!)
 
 (def %game 0)
 (def %view 1)       ; the side at the bottom: 0 white, 8 black
@@ -86,25 +87,51 @@
 (def %suggested 42)   ; its suggestions: (FEN done? rows), a row (score move sans depth), or ()
 (def %marked 43)      ; the move the board marks as a hint, or 0, set as it is drawn
 (def %settings 44)   ; whether the settings box is shown
-(def %slots 45)
+(def %settings-path 45) ; the file the settings are kept in: see chess/settings
+(def %slots 46)
 
 (def %get (fn (_ st i) (Vector ref i st)))
 (def %max (fn (_ a b) (if (< a b) b a)))
 (def %min (fn (_ a b) (if (< a b) a b)))
 (def %put! (fn (_ st i v) (Vector set! i v st)))
 
-; A board view of game G: OPTS as play-run takes them.
+; The settings kept between runs, each (NAME OK? VALUE): OK? whether a
+; stored value will do, VALUE the state's.  A setting is read in tui-make
+; and stored with %store!.
+(def %stored
+  (list (list (lit side) (fn (_ v) (if (eq? v (lit white)) #t (if (eq? v (lit black)) #t (eq? v (lit both)))))
+              (fn (_ st) (%get st %human)))
+        (list (lit ms) (fn (_ v) (if (number? v) (< 0 v) #f)) (fn (_ st) (%get st %ms)))
+        (list (lit board) (fn (_ v) (if (str? v) (not (null? (tui-theme v))) #f)) (fn (_ st) (first (%get st %theme))))
+        (list (lit coach) boolean? (fn (_ st) (%get st %coach)))
+        (list (lit suggest) boolean? (fn (_ st) (%get st %suggest)))
+        (list (lit order) (fn (_ v) (not (null? (Assoc find v %orders)))) (fn (_ st) (%get st %order)))
+        (list (lit skip) boolean? (fn (_ st) (%get st %skip)))))
+
+; The setting NAME stored as the state has it.
+(def %store!
+  (fn (_ st name)
+    (settings-store! (%get st %settings-path) name ((List ref 2 (Assoc find name %stored)) st))))
+
+; A board view of game G: OPTS as play-run takes them.  A setting OPTS do
+; not give is the one stored, else its default.
 (def tui-make
   (fn (_ opts)
     (def opt (fn (_ k d) ((fn (_ p) (if (null? p) d (rest p))) (Assoc find k opts))))
     (def st (Vector make %slots ()))
+    (%put! st %settings-path (opt (lit settings) (settings-path)))
+    (def kept (settings-load (%get st %settings-path)))
+    (def pick
+      (fn (_ k d)
+        (def s (Assoc find k kept))
+        (opt k (if (null? s) d (if ((List ref 1 (Assoc find k %stored)) (rest s)) (rest s) d)))))
     (%put! st %game (game-new (opt (lit fen) ())))
-    (%put! st %human (opt (lit side) (lit white)))
+    (%put! st %human (pick (lit side) (lit white)))
     (%put! st %view (if (eq? (%get st %human) (lit black)) 8 0))
     (%put! st %cursor (if (eq? (%get st %human) (lit black)) 100 4))
     (%put! st %sel -1)
     (%put! st %engine (opt (lit engine) (player-builtin)))
-    (%put! st %ms (opt (lit ms) 5000))
+    (%put! st %ms (pick (lit ms) 5000))
     (%put! st %depth (opt (lit depth) 64))
     (%put! st %thinking ())
     (%put! st %msg "")
@@ -119,16 +146,16 @@
     (%put! st %cursor-on #f)
     (%put! st %hint 0)
     (%put! st %marked 0)
-    (%put! st %suggest #f)
-    (%put! st %coach (opt (lit coach) #f))
+    (%put! st %suggest (pick (lit suggest) #f))
+    (%put! st %coach (pick (lit coach) #f))
     (%put! st %choose #f)
     (%put! st %settings #f)
     (%put! st %band 0)
     (%put! st %record-path (opt (lit record) (record-path)))
     (%put! st %daily (opt (lit daily) (pair (daily-path) daily-fetch)))
-    (%put! st %theme ((fn (_ t) (if (null? t) (first %themes) t)) (tui-theme (opt (lit board) ""))))
-    (%put! st %order (opt (lit order) (lit easiest)))
-    (%put! st %skip (opt (lit skip) #f))
+    (%put! st %theme ((fn (_ t) (if (null? t) (first %themes) t)) (tui-theme (pick (lit board) (opt (lit board-default) "")))))
+    (%put! st %order (pick (lit order) (lit easiest)))
+    (%put! st %skip (pick (lit skip) #f))
     (%put! st %clock (opt (lit clock) (%clock-from (Sys time-of-day))))
     (%put! st %roll (opt (lit roll) chess-roll))
     (unless (null? (opt (lit puzzles) ())) (tui-puzzles! st (opt (lit puzzles) ())))
@@ -253,6 +280,7 @@
   (fn (_ st)
     (if (not (null? (%get st %puzzle))) (%put! st %msg "In a puzzle: i shows a hint, m the move.")
       (do (%put! st %suggest (not (%get st %suggest)))
+          (%store! st (lit suggest))
           (%put! st %msg (if (%get st %suggest) "The engine suggests your moves: s stops." "Suggestions are off."))))))
 
 ; When suggestions are wanted: (P . MOVES), P the game's position and
@@ -340,6 +368,7 @@
   (fn (_ st)
     (%put! st %coach (not (%get st %coach)))
     (%put! st %expect ())
+    (%store! st (lit coach))
     (%put! st %msg (if (%get st %coach) "The coach judges your moves against the engine's." "The coach is off."))))
 
 (def tui-hint!
@@ -643,10 +672,11 @@
       ((if (%is? key ">") #t (eq? key (lit right)))
         (%put! st %band (%min (- (List length %bands) 1) (+ (%get st %band) 1))))
       ((%is? key "o")
-        (%put! st %order
-          ((fn (_ at) (first (if (if (null? at) #t (null? (rest at))) (first %orders) (first (rest at)))))
-           (List drop-while (fn (_ o) (not (eq? (first o) (%get st %order)))) %orders))))
-      ((%is? key "u") (%put! st %skip (not (%get st %skip))))
+        (do (%put! st %order
+              ((fn (_ at) (first (if (if (null? at) #t (null? (rest at))) (first %orders) (first (rest at)))))
+               (List drop-while (fn (_ o) (not (eq? (first o) (%get st %order)))) %orders)))
+            (%store! st (lit order))))
+      ((%is? key "u") (do (%put! st %skip (not (%get st %skip))) (%store! st (lit skip))))
       ((%is? key "x") (do (%put! st %choose #f) (tui-puzzles! st (puzzle-list-source (puzzle-set)))))
       ((%is? key "l") (do (%put! st %choose #f) (%ask-daily! st)))
       ((null? c) (%put! st %choose #f))
@@ -664,10 +694,10 @@
   (fn (_ st key)
     (def time (if (str? key) (List find (fn (_ t) (str=? (first t) key)) %times) ()))
     (match
-      ((%is? key "w") (do (%put! st %human (lit white)) (%put! st %view 0) (%put! st %expect ())))
-      ((%is? key "b") (do (%put! st %human (lit black)) (%put! st %view 8) (%put! st %expect ())))
-      ((%is? key "a") (do (%put! st %human (lit both)) (%put! st %expect ())))
-      ((not (null? time)) (%put! st %ms (* 1000 (rest time))))
+      ((%is? key "w") (do (%put! st %human (lit white)) (%put! st %view 0) (%put! st %expect ()) (%store! st (lit side))))
+      ((%is? key "b") (do (%put! st %human (lit black)) (%put! st %view 8) (%put! st %expect ()) (%store! st (lit side))))
+      ((%is? key "a") (do (%put! st %human (lit both)) (%put! st %expect ()) (%store! st (lit side))))
+      ((not (null? time)) (do (%put! st %ms (* 1000 (rest time))) (%store! st (lit ms))))
       ((%is? key "v") (%put! st %view (- 8 (%get st %view))))
       ((%is? key "j") (%coach! st))
       ((%is? key "t") (%put! st %show-think (not (%get st %show-think))))
@@ -1076,6 +1106,7 @@
     (if (null? t)
       (%put! st %msg (Str8 append "No such board: " name ".  They are " (Str8 join ", " names) "."))
       (do (%put! st %theme t)
+          (%store! st (lit board))
           (%put! st %msg (Str8 append "The " (first t) " board."))))))
 
 ; Square sizes: rows and columns a square takes, by the room there is.
