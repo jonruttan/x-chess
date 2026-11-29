@@ -64,9 +64,15 @@
 
 ; --- colours ------------------------------------------------------------------------
 
-(def %bg (list 22 24 29))
+; One palette for the ground, the cards and the buttons, whatever the
+; board's look: a card and a button are a hairline edge about a fill.
+
+(def %bg (list 20 22 26))
+(def %edge (list 56 61 72))
+(def %button (list 42 46 56))
+(def %button-hot (list 60 66 80))
+(def %button-on (list 58 86 136))
 (def %card (list 34 38 46))
-(def %card-hi (list 46 51 62))
 (def %ink (list 234 234 228))
 (def %dim (list 152 158 168))
 (def %faint (list 104 110 120))
@@ -79,7 +85,7 @@
 (def %sel-tint (list 246 214 92 175))
 (def %mark (list 24 36 24 80))
 (def %check-red (list 232 52 40))
-(def %arrow (list 72 150 240 175))
+(def %arrow (list 86 156 240 228))
 
 (def %max (fn (_ a b) (if (< a b) b a)))
 (def %min (fn (_ a b) (if (< a b) a b)))
@@ -217,6 +223,12 @@
                     (Canvas make (+ (* w k) 2) (+ (* h k) 2)))))
          colour))
      (%k g))))
+
+; A card or a button: a rounded rectangle of FILL within a hairline edge.
+(def %panel!
+  (fn (_ g c x y w h r fill)
+    (%box! g c x y w h r %edge)
+    (%box! g c (+ x 1) (+ y 1) (- w 2) (- h 2) (%max 1 (- r 1)) fill)))
 
 ; A bar's fill W by H at scale K, its corners R round, drawn once: a frame
 ; copies as much of it as the bar shows.
@@ -802,8 +814,8 @@
     (def start (along p (part 22)))
     (def tip (along q (- 0 (part 12))))
     (def base (along tip (- 0 (part 36))))
-    (def sw (part 10))
-    (def hw (part 26))
+    (def sw (part 13))
+    (def hw (part 32))
     ; the point W across from PT, to the right of the way for S 1, the left for -1
     (def side (fn (_ pt w s) (pair (+ (first pt) (* s (int/ (* uy w) 1024))) (- (rest pt) (* s (int/ (* ux w) 1024))))))
     ; one outline: the shaft's right edge, the head, the shaft's left edge
@@ -980,7 +992,7 @@
     (def c (Vector ref 8 g))
     (def button!
       (fn (_ x y w h label on hot live)
-        (%box! g c x y w h 8 (match (on (list 58 86 136)) ((if hot live #f) (list 58 64 78)) (#t (if (< h 30) %card-hi %card))))
+        (%panel! g c x y w h 5 (match (on %button-on) ((if hot live #f) %button-hot) (#t %button)))
         (%text! g c (+ x (int/ (- w (%text-w g label 10 15)) 2)) (+ y (int/ (- h 10) 2)) label 10 15 (match ((not live) %faint) (hot %ink) (#t %dim)))))
     (def buttons!
       (fn (_ clear)
@@ -1019,15 +1031,15 @@
            (List ref 3 (%material look)))
           (%copy! g c %bx %by (%board g view look) 0 0 (* 8 %sq) (* 8 %sq))
           (%box! g c %bar-x %by %bar-w (* 8 %sq) 5 (list 40 40 46))
-          (%box! g c %px 14 %pw 70 10 %card)
-          (%box! g c %px 96 %pw 104 10 %card)
+          (%panel! g c %px 14 %pw 70 6 %card)
+          (%panel! g c %px 96 %pw 104 6 %card)
           (%text! g c (+ %px 16) 110 "SCORE" 10 17 %dim)
           (%box! g c %score-x %score-y %score-w 12 6 (list 20 20 24))
           (List for-each
             (fn (_ i)
               ((fn (_ y)
                  (when (< -1 y)
-                   (do (%box! g c %px y %pw (if (= i 2) (- %buttons-y y 12) (List ref i %card-heights)) 10 %card)
+                   (do (%panel! g c %px y %pw (if (= i 2) (- %buttons-y y 12) (List ref i %card-heights)) 6 %card)
                        (%text! g c (+ %px 16) (+ y 14) (List ref i %card-titles) 10 17 %dim))))
                (List ref i cards)))
             (List range 0 3))
