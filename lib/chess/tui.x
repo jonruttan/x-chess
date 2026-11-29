@@ -96,7 +96,8 @@
 (def %mark-check 51)  ; whether a king in check is marked
 (def %mark-moves 52)  ; whether where a piece picked up can go is marked
 (def %slide 53)       ; how a move slides in a window: one of %slides
-(def %slots 54)
+(def %music 54)      ; how loud the window plays its music: off, soft or full
+(def %slots 55)
 
 (def %get (fn (_ st i) (Vector ref i st)))
 (def %max (fn (_ a b) (if (< a b) b a)))
@@ -121,7 +122,8 @@
         (list (lit mark-check) boolean? (fn (_ st) (%get st %mark-check)))
         (list (lit mark-moves) boolean? (fn (_ st) (%get st %mark-moves)))
         (list (lit letters) boolean? (fn (_ st) (%get st %letters)))
-        (list (lit slide) (fn (_ v) (not (null? (Assoc find v %slides)))) (fn (_ st) (%get st %slide)))))
+        (list (lit slide) (fn (_ v) (not (null? (Assoc find v %slides)))) (fn (_ st) (%get st %slide)))
+        (list (lit music) (fn (_ v) (List includes? v %sounds)) (fn (_ st) (%get st %music)))))
 
 ; How a move slides in a window: the choice, its milliseconds, what is
 ; said of it.
@@ -170,6 +172,7 @@
     (%put! st %choose #f)
     (%put! st %settings #f)
     (%put! st %sound (pick (lit sound) (lit full)))
+    (%put! st %music (pick (lit music) (lit soft)))
     (%put! st %cues ())
     (%put! st %board-box #f)
     (%put! st %coords (pick (lit coords) #t))
@@ -207,6 +210,7 @@
   (fn (_ st) ((fn (_ c) (%put! st %cues ()) c) (%get st %cues))))
 
 (def tui-sound (fn (_ st) (%get st %sound)))
+(def tui-music (fn (_ st) (%get st %music)))
 
 ; M played in game G, its cue said: a check, a castle, a capture or a
 ; move.
@@ -772,6 +776,8 @@
       ((%is? key "o") (%put! st %board-box #t))
       ((%is? key "h") (do (%put! st %sound (%next-of %sounds (%get st %sound))) (%store! st (lit sound))))
       ((if (pair? key) (eq? (first key) (lit sound)) #f) (do (%put! st %sound (List ref 1 key)) (%store! st (lit sound))))
+      ((%is? key "k") (do (%put! st %music (%next-of %sounds (%get st %music))) (%store! st (lit music))))
+      ((if (pair? key) (eq? (first key) (lit music)) #f) (do (%put! st %music (List ref 1 key)) (%store! st (lit music))))
       (#t (%put! st %settings #f)))))
 
 ; How loud the window's sounds are, and each as said.
@@ -811,6 +817,9 @@
           (%pills-item (Str8 append "h        sound in a window: " (%sound-name (%get st %sound)))
             "Sound"
             (List map (fn (_ s) (list (%sound-name s) (list (lit sound) s) (eq? s (%get st %sound)))) %sounds))
+          (%pills-item (Str8 append "k        music in a window: " (%sound-name (%get st %music)))
+            "Music"
+            (List map (fn (_ s) (list (%sound-name s) (list (lit music) s) (eq? s (%get st %music)))) %sounds))
           (%toggle-item "j" "the coach" "The coach" (%get st %coach))
           (%toggle-item "t" "the engine's thinking shown" "The engine's thinking" (%get st %show-think))
           (%toggle-item "s" "suggested moves" "Suggested moves" (%get st %suggest))
@@ -1872,4 +1881,4 @@
 (provide chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
   tui-draw! tui-puzzles! tui-puzzle-lines! tui-work! tui-theme tui-theme-names tui-scored! tui-unscored tui-suggest-wanted
-  tui-suggestion! tui-suggested! tui-view tui-sel tui-cues-take! tui-sound)
+  tui-suggestion! tui-suggested! tui-view tui-sel tui-cues-take! tui-sound tui-music)

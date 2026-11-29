@@ -41,9 +41,10 @@
 (import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
   tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-view tui-sel
-  tui-cues-take! tui-sound)
+  tui-cues-take! tui-sound tui-music)
 (import chess/gui gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-scale)
 (import chess/sound sound-make sound-play! sound-close!)
+(import chess/music music-make music-pump! music-close!)
 
 ; --- the window's state ------------------------------------------------------------
 ;
@@ -74,7 +75,8 @@
 (def %intro 19)    ; whether the start card is up: the first key or click takes it down
 (def %sound 20)    ; the sounds, as chess/sound makes them, or ()
 (def %loud 21)     ; the loudness they were made at
-(def %slots 22)
+(def %music 22)    ; the music playing, as chess/music makes it, or ()
+(def %slots 23)
 
 (def %get (fn (_ w i) (Vector ref i w)))
 (def %put! (fn (_ w i v) (Vector set! i v w)))
@@ -244,6 +246,7 @@
     (def gap (- now (%get w %pumped)))
     (when (< 250 gap) (%note! w (Str8 append "input waited " (io-display-to-str gap) " ms during " (%get w %doing))))
     (%put! w %pumped now)
+    (unless (null? (%get w %music)) (music-pump! (%get w %music) (tui-music (%get w %st))))
     (%pump-all! w)))
 
 ; --- drawing ------------------------------------------------------------------------
@@ -293,6 +296,11 @@
       (do (sound-close! (%get w %sound))
           (%put! w %sound (sound-make (%get w %front) (tui-sound st)))
           (%put! w %loud (tui-sound st))))
+    ; the music started at the first frame and stopped when turned off
+    (def off (eq? (tui-music st) (lit off)))
+    (match
+      ((if off (not (null? (%get w %music))) #f) (do (music-close! (%get w %music)) (%put! w %music ())))
+      ((if off #f (null? (%get w %music))) (%put! w %music (music-make (%get w %front)))))
     (List for-each (fn (_ name) (sound-play! (%get w %sound) name)) (tui-cues-take! st))))
 
 ; Draw the window now: whether the picture is still moving.
@@ -335,10 +343,16 @@
 
 ; --- the engine ---------------------------------------------------------------------
 
-; The events taken during a search, a few times a frame at most.
+; The events taken during a search, a few times a frame at most; the
+; music's garbage collected as well, a second of it leaving a million
+; objects behind.
 (def %take!
   (fn (_ w)
-    ((fn (_ now) (when (< 5 (- now (%get w %polled))) (do (%put! w %polled now) (%pump! w) (%refresh! w)))) (%ms))))
+    ((fn (_ now)
+       (when (< 5 (- now (%get w %polled)))
+         (do (%put! w %polled now) (%pump! w) (%refresh! w)
+             (unless (null? (%get w %music)) (%collect! w now)))))
+     (%ms))))
 
 (def %pull!
   (fn (_ w pred)
@@ -514,6 +528,7 @@
     (%put! w %intro #t)
     (%put! w %sound ())
     (%put! w %loud (lit none))
+    (%put! w %music ())
     (%put! w %win (front scaling! (front open "x-chess" (gui-width) (gui-height) 1) (lit fit)))
     ; a window opened from a terminal is left behind it, the keyboard with
     ; the terminal
@@ -521,6 +536,7 @@
     (%rescale! w)
     (def failed (guard (e e) (do (%loop w) ())))
     (sound-close! (%get w %sound))
+    (music-close! (%get w %music))
     (front close (%get w %win))
     (unless (null? (%get w %log)) (guard (e ()) (File close (%get w %log))))
     (player-quit! (tui-engine (%get w %st)))

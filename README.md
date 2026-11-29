@@ -8,7 +8,7 @@ Universal Chess Interface for chess GUIs and other engines.
 
     x -l chess -- [--white|--black|--both] [--fen FEN] [--time SECONDS] [--depth N] [--think] [--engine CMD] [--line] [--letters] [--coach]
                   [--board wood|marble|slate|green|blue|grey|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]
-                  [--sound off|soft|full]
+                  [--sound off|soft|full] [--music off|soft|full]
     x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]
     x -l chess -- --uci
     x -l chess -- --perft N [--fen FEN]
@@ -148,6 +148,13 @@ synthesizer: a piece set down, a capture, a castle, a check, a move
 refused, and the end of a game (won, lost or drawn) or of a puzzle
 solved.  `--sound off`, `soft` or `full` (the default) says how loud,
 and the settings change it (h).
+
+Music plays under the game: the aria of Bach's Goldberg Variations,
+Satie's first Gymnopédie and Chopin's Nocturne Op. 9 No. 2, one after
+another, read from the Mutopia Project's MIDI files in
+`lib/chess/music/` and played on the same synthesizer.  `--music off`,
+`soft` (the default) or `full` says how loud, and the settings change
+it (k).
 
 ## The score
 
@@ -395,3 +402,8 @@ MIT No Attribution (MIT-0). See [LICENSE](LICENSE).
 
 The 781 numbers in `lib/chess/book.x` are the Polyglot book format's published
 constants, which every reader of a Polyglot book carries.
+
+The MIDI files in `lib/chess/music/` are not under MIT-0: the Satie is
+in the public domain, and the Bach and the Chopin are under Creative
+Commons Attribution-ShareAlike 3.0. [CREDITS](lib/chess/music/CREDITS.md)
+names their maintainers, sources and licences.
