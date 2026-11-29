@@ -155,11 +155,24 @@ window's events, needs a window and is not run here.
 (def st (tui-make (list (pair (lit side) (lit both)))))
 (List for-each (fn (_ sq) (tui-key! st (list (lit square) sq))) (list 21 37 100 84 22 54 115 55))
 (def v (tui-view st))
-(write (list (rest (Assoc find (lit over) v)) (gui-at g v 310 390) (gui-at g v 440 390)))
+(write (list (rest (Assoc find (lit over) v)) (gui-at g v 308 449) (gui-at g v 444 449)))
 ```
 ---
 ```output
 ("Black wins by checkmate" ('key "n") ('key "u"))
+```
+
+### the start card: Play, Puzzles, and the board under it takes no click
+
+```chess
+(def g (gui-make 1))
+(def st (tui-make (list (pair (lit side) (lit white)))))
+(def v (pair (pair (lit intro) "You play White · 5 s a move") (tui-view st)))
+(write (list (gui-at g v 300 519) (gui-at g v 444 519) (gui-at g v 100 300) (gui-at g (tui-view st) 100 300)))
+```
+---
+```output
+(('key "play") ('key "z") () ('square 64))
 ```
 
 ### the squares drawn in their colours
@@ -221,8 +234,8 @@ window's events, needs a window and is not run here.
 (List for-each (fn (_ sq) (tui-key! st (list (lit square) sq))) (list 21 37 100 84 22 54 115 55))
 (def v (tui-view st))
 (def a (gui-make 1))
-(gui-draw! a v (Vector of 300 390 -1 ()))
-(def lit-new (Canvas pixel (gui-canvas a) 260 392))
+(gui-draw! a v (Vector of 300 449 -1 ()))
+(def lit-new (Canvas pixel (gui-canvas a) 256 451))
 (gui-draw! a v (Vector of 820 250 -1 ()))
 (def settle (fn (_ g) (let go ((n 0)) (when (if (< n 40) (gui-draw! g v (Vector of 100 100 -1 ())) #f) (go (+ n 1))))))
 (settle a)
@@ -230,7 +243,7 @@ window's events, needs a window and is not run here.
 (settle b)
 (def ca (gui-canvas a))
 (def cb (gui-canvas b))
-(write (list (equal? lit-new (Canvas pixel cb 260 392)) (equal? (List ref 2 ca) (List ref 2 cb))))
+(write (list (equal? lit-new (Canvas pixel cb 256 451)) (equal? (List ref 2 ca) (List ref 2 cb))))
 ```
 ---
 ```output
