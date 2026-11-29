@@ -26,8 +26,8 @@
 (import x/tui/screen)
 (import x/tui/style)
 (import x/sys/file)
-(import x/core/doors io-display-to-str int/ int% int* int+ int-)
-(import chess/board PAWN KNIGHT BISHOP ROOK QUEEN KING pos-piece pos-side pos-full pos-copy piece-kind piece-colour
+(import x/core/doors io-display-to-str int/ int% int* int+ int- int&)
+(import chess/board PAWN KNIGHT BISHOP ROOK QUEEN KING FLAG-EP FLAG-CASTLE move-flags pos-piece pos-side pos-full pos-copy piece-kind piece-colour
   sq-file sq-rank sq-make sq-name move-from move-to move-promo move-uci move-parse-uci make! in-check? legal-moves
   pos-from-fen pos-fen fen-start parse-int chess-roll)
 (import chess/search mate-score? mate-in)
@@ -88,7 +88,9 @@
 (def %marked 43)      ; the move the board marks as a hint, or 0, set as it is drawn
 (def %settings 44)   ; whether the settings box is shown
 (def %settings-path 45) ; the file the settings are kept in: see chess/settings
-(def %slots 46)
+(def %sound 46)      ; how loud the window plays its sounds: off, soft or full
+(def %cues 47)       ; the sounds due, oldest first, a few at most: see tui-cues-take!
+(def %slots 48)
 
 (def %get (fn (_ st i) (Vector ref i st)))
 (def %max (fn (_ a b) (if (< a b) b a)))
@@ -106,7 +108,8 @@
         (list (lit coach) boolean? (fn (_ st) (%get st %coach)))
         (list (lit suggest) boolean? (fn (_ st) (%get st %suggest)))
         (list (lit order) (fn (_ v) (not (null? (Assoc find v %orders)))) (fn (_ st) (%get st %order)))
-        (list (lit skip) boolean? (fn (_ st) (%get st %skip)))))
+        (list (lit skip) boolean? (fn (_ st) (%get st %skip)))
+        (list (lit sound) (fn (_ v) (List includes? v %sounds)) (fn (_ st) (%get st %sound)))))
 
 ; The setting NAME stored as the state has it.
 (def %store!
@@ -150,6 +153,8 @@
     (%put! st %coach (pick (lit coach) #f))
     (%put! st %choose #f)
     (%put! st %settings #f)
+    (%put! st %sound (pick (lit sound) (lit full)))
+    (%put! st %cues ())
     (%put! st %band 0)
     (%put! st %record-path (opt (lit record) (record-path)))
     (%put! st %daily (opt (lit daily) (pair (daily-path) daily-fetch)))
@@ -163,6 +168,37 @@
     st))
 
 (def tui-game (fn (_ st) (%get st %game)))
+
+; --- sounds -------------------------------------------------------------------------
+;
+; What is heard is said here as a cue, a name chess/sound plays; a front
+; end that plays none never takes them, and only the last few are kept.
+; The names: move, capture, castle, check, illegal, win, loss, draw,
+; solved.
+
+(def %cue!
+  (fn (_ st name)
+    ((fn (_ c) (%put! st %cues (List append (if (< 3 (List length c)) (rest c) c) (list name)))) (%get st %cues))))
+
+; The cues due, oldest first, taken: none are due after.
+(def tui-cues-take!
+  (fn (_ st) ((fn (_ c) (%put! st %cues ()) c) (%get st %cues))))
+
+(def tui-sound (fn (_ st) (%get st %sound)))
+
+; M played in game G, its cue said: a check, a castle, a capture or a
+; move.
+(def %game-play!
+  (fn (_ st g m)
+    (def p (game-pos g))
+    (def flags (move-flags m))
+    (def took (if (< 0 (int& flags FLAG-EP)) #t (not (= 0 (pos-piece p (move-to m))))))
+    (game-play! g m)
+    (%cue! st (match ((in-check? (game-pos g)) (lit check))
+                     ((< 0 (int& flags FLAG-CASTLE)) (lit castle))
+                     (took (lit capture))
+                     (#t (lit move))))))
+
 (def tui-quit? (fn (_ st) (%get st %quit)))
 (def tui-engine (fn (_ st) (%get st %engine)))
 (def tui-depth (fn (_ st) (%get st %depth)))
@@ -326,7 +362,7 @@
     (def carried
       (if (if (null? r) #f (if (< 1 (List ref 0 r)) (= (List ref 4 r) m) #f))
         (%ply-on (%white-view (game-pos g) (List ref 1 r))) ()))
-    (game-play! g m)
+    (%game-play! st g m)
     (unless (null? carried) (%score-put! st (pos-fen (game-pos g)) carried (- (List ref 0 r) 1)))
     (%put! st %hint 0)
     (%put! st %msg (Str8 append said (player-name (%get st %engine)) " plays " san))
@@ -383,7 +419,13 @@
   (fn (_ st)
     (def r (game-result (%get st %game)))
     (unless (null? r)
-      (%put! st %msg (Str8 append (%result-text (first r)) " by " (rest r) ".  n starts a new game, u takes a move back.")))))
+      ; a puzzle's end is heard as solved, not as a game's
+      (do (when (null? (%get st %puzzle))
+            (%cue! st (match ((str=? (first r) "1/2-1/2") (lit draw))
+                             ((eq? (%get st %human) (lit both)) (lit win))
+                             ((eq? (%get st %human) (lit white)) (if (str=? (first r) "1-0") (lit win) (lit loss)))
+                             (#t (if (str=? (first r) "0-1") (lit win) (lit loss))))))
+          (%put! st %msg (Str8 append (%result-text (first r)) " by " (rest r) ".  n starts a new game, u takes a move back."))))))
 
 (def %result-text
   (fn (_ r)
@@ -402,7 +444,7 @@
 
 (def %play-move!
   (fn (_ st m)
-    (game-play! (%get st %game) m)
+    (%game-play! st (%get st %game) m)
     (%put! st %sel -1)
     (%put! st %input "")
     (%put! st %hint 0)
@@ -431,7 +473,7 @@
     (def m (if (null? why) (move-parse (game-pos (%get st %game)) text) ()))
     (match
       ((not (null? why)) (%put! st %msg why))
-      ((null? m) (%put! st %msg (%not-legal (game-pos (%get st %game)) text)))
+      ((null? m) (do (%cue! st (lit illegal)) (%put! st %msg (%not-legal (game-pos (%get st %game)) text))))
       (#t (%play! st m)))
     (%put! st %input "")))
 
@@ -467,7 +509,7 @@
   (fn (_ st from to)
     (def ms (List filter (fn (_ m) (= (move-to m) to)) (%moves-from st from)))
     (match
-      ((null? ms) (do (%put! st %sel -1) (%put! st %msg "Not a legal move.")))
+      ((null? ms) (do (%cue! st (lit illegal)) (%put! st %sel -1) (%put! st %msg "Not a legal move.")))
       ((null? (rest ms)) (%play! st (first ms)))
       (#t (do (%put! st %promo (pair from to))
               (%put! st %msg "Promote to: click a piece, or q queen, r rook, b bishop, n knight"))))))
@@ -707,7 +749,17 @@
       ((%is? key "l") (%analyse! st))
       ((%is? key "c") (%board! st ""))
       ((if (pair? key) (eq? (first key) (lit board)) #f) (%board! st (List ref 1 key)))
+      ((%is? key "h") (do (%put! st %sound (%next-of %sounds (%get st %sound))) (%store! st (lit sound))))
+      ((if (pair? key) (eq? (first key) (lit sound)) #f) (do (%put! st %sound (List ref 1 key)) (%store! st (lit sound))))
       (#t (%put! st %settings #f)))))
+
+; How loud the window's sounds are, and each as said.
+(def %sounds (list (lit off) (lit soft) (lit full)))
+(def %sound-name (fn (_ s) (match ((eq? s (lit off)) "off") ((eq? s (lit soft)) "soft") (#t "full"))))
+
+; The one after X in XS, round to the first.
+(def %next-of
+  (fn (_ xs x) ((fn (_ more) (if (if (null? more) #t (null? (rest more))) (first xs) (first (rest more)))) (List drop-while (fn (_ y) (not (eq? y x))) xs))))
 
 ; A box's items, each (LINE TEXT KEY PILLS): LINE as the terminal shows
 ; it; TEXT as a window does, KEY what a click on the row presses (or ()),
@@ -738,6 +790,9 @@
             "Its look"
             (List map (fn (_ n) (list n (list (lit board) n) (str=? n (first (%get st %theme)))))
               (List reject (fn (_ n) (str=? n "ascii")) (tui-theme-names))))
+          (%pills-item (Str8 append "h        sound in a window: " (%sound-name (%get st %sound)))
+            "Sound"
+            (List map (fn (_ s) (list (%sound-name s) (list (lit sound) s) (eq? s (%get st %sound)))) %sounds))
           (%toggle-item "j" "the coach" "The coach" (%get st %coach))
           (%toggle-item "t" "the engine's thinking shown" "The engine's thinking" (%get st %show-think))
           (%toggle-item "s" "suggested moves" "Suggested moves" (%get st %suggest))
@@ -790,7 +845,7 @@
     (match
       ((eq? (first verdict) (lit free)) (%play-move! st m))
       ((eq? (first verdict) (lit wrong))
-        (do (%pz! st 5 #t)
+        (do (%pz! st 5 #t) (%cue! st (lit illegal))
             (%put! st %sel -1) (%put! st %input "")
             (%put! st %msg (Str8 append "Not " (move-san p m) ": try again.  i shows a hint, m the move."))))
       ((eq? (first verdict) (lit solved)) (%solved! st m lead))
@@ -804,7 +859,7 @@
 (def %finished!
   (fn (_ st lead)
     (%pz! st 2 ())
-    (unless (%pz st 5) (%pz! st 3 (+ 1 (%pz st 3))))
+    (unless (%pz st 5) (do (%pz! st 3 (+ 1 (%pz st 3))) (%cue! st (lit solved))))
     (def ms (- ((%get st %clock)) (%pz st 6)))
     (def best (record-best (%record-of st) (puzzle-id (%pz st 1))))
     (record-add! (%record-of st) (%pz st 1) (not (%pz st 5)) ms)
@@ -833,7 +888,7 @@
     (def reply (if (null? left) () (move-parse-uci (game-pos g) (first left))))
     (if (null? reply) (%finished! st lead)
       (do (def san (move-san (game-pos g) reply))
-          (game-play! g reply)
+          (%game-play! st g reply)
           (%pz! st 2 (rest left))
           (%put! st %msg (Str8 append lead (%side-name (- 8 (pos-side (game-pos g)))) " replies " san ": your move."))))))
 
@@ -1735,4 +1790,4 @@
 (provide chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
   tui-draw! tui-puzzles! tui-puzzle-lines! tui-work! tui-theme tui-theme-names tui-scored! tui-unscored tui-suggest-wanted
-  tui-suggestion! tui-suggested! tui-view tui-sel)
+  tui-suggestion! tui-suggested! tui-view tui-sel tui-cues-take! tui-sound)
