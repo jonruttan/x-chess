@@ -55,8 +55,8 @@ commands:
     l        analyse: the engine thinks until a key is pressed, and both
              sides are yours
     t        show or hide the thinking
-    ,        settings: your side, the engine's time, the coach, the
-             thinking, suggestions and analysis
+    ,        settings: your side, the engine's time, the board box
+             (below), the coach, the thinking, suggestions and analysis
     z        puzzles (below)
     j        the coach, on or off (below)
     s        the engine's suggested moves, on or off (below)
@@ -70,17 +70,34 @@ and `:` takes a command: `fen FEN`, `time S`, `depth N`, `engine CMD`,
 `puzzle [THEME|daily]`, `puzzles FILE [THEME] [LOW-HIGH]`, `coach`,
 `suggest`, `board [NAME]`.
 
+## The board box
+
+`o` in the settings opens the board box, where each of these is chosen;
+any other key goes back to the settings.
+
+    c        its look, the next one (or a look's button in a window)
+    k        the ranks and files named, on or off
+    m        the last move's squares marked, on or off
+    x        a king in check marked, on or off
+    g        where a piece picked up can go marked, on or off
+    d        how a move slides in a window: off, quick (170 ms) or slow
+             (340 ms)
+    p        the pieces as figures or letters
+
+Each is on, quick or figures at first.  In a window the letters are
+bold, each in its side's colour and edged in the other's.
+
 ## Settings kept
 
-What the settings box and the puzzles box choose is kept between runs:
-the side you play, the engine's time, the board's look, the coach,
-suggested moves, the order puzzles are set in and whether those solved
-are passed over.  Each is stored when it is changed, in the box or by
-the key or command that shares its toggle (`j`, `s`, `:coach`,
-`:suggest`, `:board`), and read back at the next start.  An option
-given on the command line (`--black`, `--time`, `--board`, `--coach`,
-`--unsolved`, `--random`, `--one`) holds for that run and leaves the
-stored setting as it was.
+What the settings box, the board box and the puzzles box choose is kept
+between runs: the side you play, the engine's time, the sound, the coach,
+suggested moves, everything in the board box, the order puzzles are set
+in and whether those solved are passed over.  Each is stored when it is
+changed, in a box or by the key or command that shares its toggle (`j`,
+`s`, `p`, `:coach`, `:suggest`, `:board`), and read back at the next
+start.  An option given on the command line (`--black`, `--time`,
+`--board`, `--letters`, `--coach`, `--unsolved`, `--random`, `--one`)
+holds for that run and leaves the stored setting as it was.
 
 They are kept in `$X_CHESS_SETTINGS`, else `settings.xon` in
 `$XDG_CONFIG_HOME/x-chess` or `~/.config/x-chess`, a form a setting:
@@ -92,6 +109,12 @@ They are kept in `$X_CHESS_SETTINGS`, else `settings.xon` in
     (suggest off)
     (order random)
     (skip on)
+    (coords on)
+    (mark-last on)
+    (mark-check on)
+    (mark-moves off)
+    (slide slow)
+    (letters off)
 
 A file that is not there or does not read gives the defaults, as does a
 setting that is not one of its values.
@@ -114,8 +137,8 @@ click outside a box closes it; the game's end offers a new game or a
 move taken back.  Every key the terminal takes works the same, typed
 moves too.
 
-The window's board is green unless `--board` asks for another look,
-and the settings change it.  Wood, marble and slate are drawn as the
+The window's board is green unless `--board` or a stored setting asks
+for another look, and the board box changes it.  Wood, marble and slate are drawn as the
 materials: wood with its grain, marble with a vein to a square, slate
 with a finer light, each lit unevenly, with seams between the squares
 and a bevelled frame.  Green, blue and grey are plain colour.

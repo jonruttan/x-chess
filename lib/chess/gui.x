@@ -627,13 +627,13 @@
       (* k 256) (list 0 0 0 64))
     (Heap collect)))
 
-; The squares and their names in the look NAME, drawn once for each side
-; below and again when the look changes.
+; The squares in the look NAME, and their names when COORDS, drawn once
+; for each side below and again when the look or COORDS changes.
 (def %board
-  (fn (_ g view name)
+  (fn (_ g view name coords)
     (def slot (if (= view 0) 5 6))
     (def kept (Vector ref slot g))
-    (when (if (null? kept) #t (not (str=? (first kept) name)))
+    (when (if (null? kept) #t (not (equal? (first kept) (pair name coords))))
       (do (def m (%material name))
           (def b (Canvas make (* (%k g) 8 %sq) (* (%k g) 8 %sq)))
           (def each
@@ -646,11 +646,11 @@
           (each
             (fn (_ sq x y r c)
               (def ink (List ref (if (%light? sq) 2 1) m))
-              (when (= c 0) (%text! g b (+ x 5) (+ y 5) (io-display-to-str (+ 1 (sq-rank sq))) 11 17 ink))
-              (when (= r 7)
+              (when (if coords (= c 0) #f) (%text! g b (+ x 5) (+ y 5) (io-display-to-str (+ 1 (sq-rank sq))) 11 17 ink))
+              (when (if coords (= r 7) #f)
                 ((fn (_ f) (%text! g b (- (+ x %sq) 5 (%text-w g f 11 17)) (- (+ y %sq) 16) f 11 17 ink))
                  (List ref (sq-file sq) %files)))))
-          (Vector set! slot (pair name b) g)
+          (Vector set! slot (pair (pair name coords) b) g)
           (Heap collect)))
     (rest (Vector ref slot g))))
 
@@ -844,6 +844,29 @@
     ((fn (self x) (if (< x 2) x ((fn (_ y) (if (< y x) (self y) x)) (int/ (+ x (int/ n x)) 2))))
      (%max 1 n))))
 
+; The letter for a piece of each kind, by its kind.
+(def %letter-of (list "" "P" "N" "B" "R" "Q" "K"))
+
+; Piece PC on the square whose top left is X Y: its figure, or when V
+; asks for letters its letter, bold, in its side's colour and edged in
+; the other's.  SHADE, when not (), stamps it in that colour alone.
+(def %piece!
+  (fn (_ g c v x y pc shade)
+    (if (not (%view-of v (lit letters)))
+      (if (null? shade) (%blend! g c x y (Vector ref pc (Vector ref 3 g)) 0 0 %sq %sq)
+        (%stamp! g c x y (Vector ref pc (Vector ref 3 g)) 0 0 %sq %sq shade))
+      (do (def text (List ref (piece-kind pc) %letter-of))
+          (def h 40)
+          (def lx (+ x (int/ (- %sq (%text-w g text h 20)) 2)))
+          (def ly (+ y (int/ (- %sq h) 2)))
+          ; the figures' colours: white's body edged in its outline, black's in its detail
+          (def body (if (= (piece-colour pc) 0) (first %white-colours) (first %black-colours)))
+          (def edge (if (= (piece-colour pc) 0) (List ref 1 %white-colours) (List ref 2 %black-colours)))
+          (if (not (null? shade)) (%text! g c lx ly text h 20 shade)
+            (do (List for-each (fn (_ d) (%text! g c (+ lx (first d)) (+ ly (rest d)) text h 20 edge))
+                  (list (pair -2 0) (pair 2 0) (pair 0 -2) (pair 0 2) (pair -1 -1) (pair 1 1) (pair -1 1) (pair 1 -1)))
+                (%text! g c lx ly text h 20 body)))))))
+
 ; The board, its marks and its pieces.  UI is the window's: see gui-draw!.
 (def %draw-board!
   (fn (_ g c v ui drop)
@@ -853,15 +876,15 @@
     (def sel (%view-of v (lit sel)))
     (def drag (Vector ref 2 ui))
     (def anim (Vector ref 3 ui))
-    (def big (Vector ref 3 g))
     (def sq! (fn (_ sq colour) ((fn (_ xy) (%tint! g c (first xy) (rest xy) %sq %sq colour)) (%sq-xy view sq))))
     (def mark! (fn (_ sq slot colour) ((fn (_ xy) (%stamp! g c (first xy) (rest xy) (Vector ref slot g) 0 0 %sq %sq colour)) (%sq-xy view sq))))
-    (when (< 0 last) (do (sq! (move-from last) %last-tint) (sq! (move-to last) %last-tint)))
+    (when (if (%view-of v (lit mark-last)) (< 0 last) #f) (do (sq! (move-from last) %last-tint) (sq! (move-to last) %last-tint)))
     (when (< -1 sel) (sq! sel %sel-tint))
     (def check (%view-of v (lit check)))
     (when (< -1 check) ((fn (_ xy) (%blend! g c (first xy) (rest xy) (Vector ref 14 g) 0 0 %sq %sq)) (%sq-xy view check)))
     ; where the piece picked up can go: a dot, or a ring round a piece taken
-    (List for-each (fn (_ sq) (mark! sq (if (< 0 (pos-piece p sq)) 12 11) %mark)) (%view-of v (lit targets)))
+    (when (%view-of v (lit mark-moves))
+      (List for-each (fn (_ sq) (mark! sq (if (< 0 (pos-piece p sq)) 12 11) %mark)) (%view-of v (lit targets))))
     ; the square a dragged piece would be let go on
     (when (< -1 drop) (mark! drop 13 (list 255 255 255 150)))
     ; the pieces at rest: one dragged is a shadow where it stood, one sliding
@@ -873,9 +896,9 @@
         (when (< 0 pc)
           ((fn (_ xy)
              (match
-               ((= sq drag) (%stamp! g c (first xy) (rest xy) (Vector ref pc big) 0 0 %sq %sq (list 0 0 0 55)))
+               ((= sq drag) (%piece! g c v (first xy) (rest xy) pc (list 0 0 0 55)))
                ((if (null? anim) #f (= sq (first anim))) ())
-               (#t (%blend! g c (first xy) (rest xy) (Vector ref pc big) 0 0 %sq %sq))))
+               (#t (%piece! g c v (first xy) (rest xy) pc ()))))
            (%sq-xy view sq))))
       (List range 0 64))
     ; the hint, or the engine's first suggestion
@@ -890,19 +913,18 @@
     (def p (%view-of v (lit pos)))
     (def drag (Vector ref 2 ui))
     (def anim (Vector ref 3 ui))
-    (def big (Vector ref 3 g))
     (unless (null? anim)
       ((fn (_ pc)
          (when (< 0 pc)
            ((fn (_ a b t)
               (def e (- 1000 (int/ (* (- 1000 t) (* (- 1000 t) (- 1000 t))) 1000000)))
-              (%blend! g c (+ (first a) (int/ (* (- (first b) (first a)) e) 1000)) (+ (rest a) (int/ (* (- (rest b) (rest a)) e) 1000))
-                (Vector ref pc big) 0 0 %sq %sq))
+              (%piece! g c v (+ (first a) (int/ (* (- (first b) (first a)) e) 1000)) (+ (rest a) (int/ (* (- (rest b) (rest a)) e) 1000))
+                pc ()))
             (%sq-xy view (List ref 1 anim)) (%sq-xy view (first anim)) (List ref 2 anim))))
        (pos-piece p (first anim))))
     (when (< -1 drag)
       ((fn (_ pc) (when (< 0 pc)
-                    (%blend! g c (- (Vector ref 0 ui) (int/ %sq 2)) (- (Vector ref 1 ui) (int/ (* %sq 3) 5)) (Vector ref pc big) 0 0 %sq %sq)))
+                    (%piece! g c v (- (Vector ref 0 ui) (int/ %sq 2)) (- (Vector ref 1 ui) (int/ (* %sq 3) 5)) pc ())))
        (pos-piece p drag)))))
 
 ; The bar: white's share from the bottom as the board is seen, eased
@@ -1001,7 +1023,8 @@
     ; on your move the engine plays for you, else it stops thinking and moves
     (def m-label ((fn (_ m) (match ((eq? m (lit show)) "Show move") ((eq? m (lit play)) "Play for me") (#t "Move now"))) (%view-of v (lit m-does))))
     (def look (%view-of v (lit board)))
-    (def face (list view look))
+    (def coords (%view-of v (lit coords)))
+    (def face (list view look coords))
     (def key (list face cards hover (%view-of v (lit suggesting)) back ahead m-label))
     (def c (Vector ref 8 g))
     (def button!
@@ -1043,7 +1066,7 @@
                    (%box! g c (- %bx 8) (- %by 8) (+ 16 (* 8 %sq)) (+ 16 (* 8 %sq)) 6 frame)
                    (%box! g c (- %bx 2) (- %by 2) (+ 4 (* 8 %sq)) (+ 4 (* 8 %sq)) 2 (List map (fn (_ v) (int/ v 2)) frame)))))
            (List ref 3 (%material look)))
-          (%copy! g c %bx %by (%board g view look) 0 0 (* 8 %sq) (* 8 %sq))
+          (%copy! g c %bx %by (%board g view look coords) 0 0 (* 8 %sq) (* 8 %sq))
           (%box! g c %bar-x %by %bar-w (* 8 %sq) 5 (list 40 40 46))
           (%panel! g c %px 14 %pw 70 6 %card)
           (%panel! g c %px 96 %pw 104 6 %card)
