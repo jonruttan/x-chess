@@ -658,8 +658,8 @@
 (def %times (list (pair "1" 1) (pair "2" 2) (pair "5" 5) (pair "0" 10)))
 
 ; KEY pressed with the settings shown: w b a the side you play, a time's
-; key the engine's time, v j t s l as in the game; any other closes the
-; box.
+; key the engine's time, v j t s l as in the game, c the board's next
+; look and (board NAME) that one; any other closes the box.
 (def %settings-key!
   (fn (_ st key)
     (def time (if (str? key) (List find (fn (_ t) (str=? (first t) key)) %times) ()))
@@ -673,6 +673,8 @@
       ((%is? key "t") (%put! st %show-think (not (%get st %show-think))))
       ((%is? key "s") (%suggest! st))
       ((%is? key "l") (%analyse! st))
+      ((%is? key "c") (%board! st ""))
+      ((if (pair? key) (eq? (first key) (lit board)) #f) (%board! st (List ref 1 key)))
       (#t (%put! st %settings #f)))))
 
 ; A box's items, each (LINE TEXT KEY PILLS): LINE as the terminal shows
@@ -700,6 +702,10 @@
             "The engine thinks"
             (List map (fn (_ t) (list (Str8 append (io-display-to-str (rest t)) " s") (first t) (= secs (rest t)))) %times))
           (%pills-item "v        turn the board" "The board" (list (list "Turn" "v" #f)))
+          (%pills-item (Str8 append "c        the board's look: " (first (%get st %theme)))
+            "Its look"
+            (List map (fn (_ n) (list n (list (lit board) n) (str=? n (first (%get st %theme)))))
+              (List reject (fn (_ n) (str=? n "ascii")) (tui-theme-names))))
           (%toggle-item "j" "the coach" "The coach" (%get st %coach))
           (%toggle-item "t" "the engine's thinking shown" "The engine's thinking" (%get st %show-think))
           (%toggle-item "s" "suggested moves" "Suggested moves" (%get st %suggest))
@@ -1035,6 +1041,8 @@
 
 (def %themes
   (list (list "wood" (lit figures) (list 180 137 186 143 114 71 117 74 116 73 203 231 16 65 160 253 238))
+        (list "marble" (lit figures) (list 254 244 186 143 114 71 117 74 116 73 203 231 16 236 160 253 238))
+        (list "slate" (lit figures) (list 146 60 186 143 114 71 146 103 180 137 203 231 16 24 160 253 238))
         (list "green" (lit figures) (list 108 65 186 143 179 136 110 67 116 73 167 231 16 22 160 253 238))
         (list "blue" (lit figures) (list 110 67 186 143 114 71 146 103 180 137 203 231 16 24 160 253 238))
         (list "grey" (lit figures) (list 248 242 186 143 114 71 117 74 116 73 203 231 16 236 160 253 238))
@@ -1500,7 +1508,7 @@
         ":fen FEN   :time S   :depth N   :engine CMD"
         ":save FILE   :white   :black   :both   :new"
         ":puzzle [THEME]   :puzzles FILE [THEME] [LOW-HIGH]"
-        ":coach   :suggest   :board [wood|green|blue|grey|ascii]"
+        ":coach   :suggest   :board [wood|marble|slate|green|blue|grey|ascii]"
         ""
         "Any key closes this."))
 
@@ -1673,6 +1681,7 @@
           (pair (lit help) (%get st %help))
           (pair (lit choice) (match ((%get st %choose) (%choice-items st)) ((%get st %settings) (%settings-items st)) (#t ())))
           (pair (lit puzzle) (not (null? (%get st %puzzle))))
+          (pair (lit board) (first (%get st %theme)))
           ; what m does now: shows a puzzle's move, plays your move for
           ; you, or has the engine stop thinking and move
           (pair (lit m-does) (match ((not (null? (%get st %puzzle))) (lit show)) ((tui-engine-to-move? st) (lit stop)) (#t (lit play))))

@@ -489,30 +489,146 @@
 
 (def %light? (fn (_ sq) (= 1 (int% (+ (sq-file sq) (sq-rank sq)) 2))))
 
-; The squares and their names, drawn once for each side below.
+; --- the board's materials ------------------------------------------------------------
+;
+; A board is drawn in the look the view names: (NAME LIGHT DARK FRAME
+; FIGURE), the squares' colours, the frame's, and what a square is
+; figured with: the grain of wood, the veins of marble, the cleft of
+; slate, or () for plain colour.  A name not here is green.
+
+(def %materials
+  (list (list "wood" (list 226 196 150) (list 150 98 60) (list 96 60 36) (lit grain))
+        (list "marble" (list 238 236 230) (list 104 110 118) (list 64 66 72) (lit veins))
+        (list "slate" (list 180 190 200) (list 88 100 114) (list 50 56 64) (lit cleft))
+        (list "green" %light-sq %dark-sq () ())
+        (list "blue" (list 222 227 230) (list 110 140 170) () ())
+        (list "grey" (list 224 224 222) (list 142 142 140) () ())))
+
+(def %material
+  (fn (_ name)
+    ((fn (_ m) (if (null? m) (List ref 3 %materials) m)) (List find (fn (_ m) (str=? (first m) name)) %materials))))
+
+; The figure is the same every time: its numbers are drawn from a seed,
+; each from the one before, small enough for a word of any width.
+(def %lcg (fn (_ s) (int% (+ (* s 75) 74) 65537)))
+
+(def %rolls
+  (fn (_ seed n)
+    ((fn (self s i acc) (if (= i n) (List reverse acc) ((fn (_ t) (self t (+ i 1) (pair t acc))) (%lcg s)))) seed 0 ())))
+
+; The lines figuring the square at X Y, its numbers drawn from SEED, in
+; pixels of the picture: six of grain across it, each wandering a
+; little, or one vein, a curve's four points.  Slate has none: its
+; figure is its finer light.
+(def %figure-lines
+  (fn (_ kind x y seed)
+    (def in (fn (_ v lo) (%max (+ lo 1) (%min (+ lo (- %sq 1)) v))))
+    (match
+      ((eq? kind (lit grain))
+        (List map
+          (fn (_ j)
+            ((fn (_ r)
+               (def base (+ y 5 (int% (first r) (- %sq 10))))
+               (List map (fn (_ i) (pair (+ x (int/ (* i %sq) 4)) (in (+ base (- (int% (List ref (+ i 1) r) 5) 2)) y))) (List range 0 5)))
+             (%rolls (+ seed (* 97 j)) 6)))
+          (List range 0 6)))
+      ((eq? kind (lit veins))
+        ; the vein's start, two control points and end: down the square,
+        ; or across it
+        ((fn (_ r)
+           (def a (+ 8 (int% (first r) (- %sq 16))))
+           (def b (+ 8 (int% (List ref 1 r) (- %sq 16))))
+           (def c1 (in (+ a (- (int% (List ref 2 r) 31) 15)) 0))
+           (def c2 (in (+ b (- (int% (List ref 3 r) 31) 15)) 0))
+           (def third (int/ %sq 3))
+           (list (if (= 0 (int% (List ref 4 r) 2))
+                   (list (pair (+ x a) y) (pair (+ x c1) (+ y third)) (pair (+ x c2) (+ y (* 2 third))) (pair (+ x b) (+ y %sq)))
+                   (list (pair x (+ y a)) (pair (+ x third) (+ y c1)) (pair (+ x (* 2 third)) (+ y c2)) (pair (+ x %sq) (+ y b))))))
+         (%rolls seed 5)))
+      (#t ()))))
+
+; A figure's line colours, on the light squares then the dark, and its
+; lines' width in 256ths of a pixel of the picture.
+(def %figure-inks
+  (fn (_ kind)
+    (match ((eq? kind (lit grain)) (list (list 150 108 66 60) (list 84 50 26 90) 256))
+           (#t (list (list 136 140 148 46) (list 214 218 224 40) 280)))))
+
+; The board B lit unevenly, as a material is: a light for every CELL
+; pixels, from LO to full, drawn from SEED.
+(def %mottle!
+  (fn (_ b seed cell lo)
+    (def d (first b))
+    (def n (+ 2 (int/ d cell)))
+    (def m (Canvas make n n))
+    ((fn (self i s)
+       (when (< i (* n n))
+         ((fn (_ t) ((fn (_ v) (Canvas fill! m (int% i n) (int/ i n) 1 1 (list v v v))) (+ lo (int% t (- 256 lo)))) (self (+ i 1) t))
+          (%lcg s))))
+     0 seed)
+    (Canvas light! b 0 0 d d m cell)))
+
+; The squares of a material figured: its lines, the board's uneven
+; light, and the seams between the squares.
+(def %figure!
+  (fn (_ g b view kind)
+    (def k (%k g))
+    (def pt (fn (_ p) (pair (* (first p) k 256) (* (rest p) k 256))))
+    (def inks (%figure-inks kind))
+    (def of
+      (fn (_ light)
+        (List fold
+          (fn (_ acc i)
+            ((fn (_ sq)
+               (if (eq? light (%light? sq))
+                 (List append
+                   (List map
+                     (fn (_ l)
+                       (pair #f (if (eq? kind (lit veins))
+                                  (Shape cubic (pt (first l)) (pt (List ref 1 l)) (pt (List ref 2 l)) (pt (List ref 3 l)))
+                                  (List map pt l))))
+                     (%figure-lines kind (* (int% i 8) %sq) (* (int/ i 8) %sq) (+ 1 (* 131 sq))))
+                   acc)
+                 acc))
+             (%sq-at view (int/ i 8) (int% i 8))))
+          () (List range 0 64))))
+    (unless (eq? kind (lit cleft))
+      (do (Shape strokes! b (of #t) (* k (List ref 2 inks)) (first inks))
+          (Shape strokes! b (of #f) (* k (List ref 2 inks)) (List ref 1 inks))))
+    (%mottle! b 7 (if (eq? kind (lit cleft)) (if (< 1 k) 16 8) (if (< 1 k) 64 32)) 226)
+    (Shape strokes! b
+      (List append
+        (List map (fn (_ i) (pair #f (list (pt (pair (* i %sq) 0)) (pt (pair (* i %sq) (* 8 %sq)))))) (List range 1 8))
+        (List map (fn (_ i) (pair #f (list (pt (pair 0 (* i %sq))) (pt (pair (* 8 %sq) (* i %sq)))))) (List range 1 8)))
+      (* k 256) (list 0 0 0 64))
+    (Heap collect)))
+
+; The squares and their names in the look NAME, drawn once for each side
+; below and again when the look changes.
 (def %board
-  (fn (_ g view)
+  (fn (_ g view name)
     (def slot (if (= view 0) 5 6))
-    (when (null? (Vector ref slot g))
-      (do (def b (Canvas make (* (%k g) 8 %sq) (* (%k g) 8 %sq)))
-          (List for-each
-            (fn (_ i)
-              (def r (int/ i 8))
-              (def c (int% i 8))
-              (def sq (%sq-at view r c))
-              (def light (%light? sq))
-              (def x (* c %sq))
-              (def y (* r %sq))
-              (%fill! g b x y %sq %sq (if light %light-sq %dark-sq))
-              (def ink (if light %dark-sq %light-sq))
+    (def kept (Vector ref slot g))
+    (when (if (null? kept) #t (not (str=? (first kept) name)))
+      (do (def m (%material name))
+          (def b (Canvas make (* (%k g) 8 %sq) (* (%k g) 8 %sq)))
+          (def each
+            (fn (_ do!)
+              (List for-each
+                (fn (_ i) (do! (%sq-at view (int/ i 8) (int% i 8)) (* (int% i 8) %sq) (* (int/ i 8) %sq) (int/ i 8) (int% i 8)))
+                (List range 0 64))))
+          (each (fn (_ sq x y r c) (%fill! g b x y %sq %sq (List ref (if (%light? sq) 1 2) m))))
+          (unless (null? (List ref 4 m)) (%figure! g b view (List ref 4 m)))
+          (each
+            (fn (_ sq x y r c)
+              (def ink (List ref (if (%light? sq) 2 1) m))
               (when (= c 0) (%text! g b (+ x 5) (+ y 5) (io-display-to-str (+ 1 (sq-rank sq))) 11 17 ink))
               (when (= r 7)
                 ((fn (_ f) (%text! g b (- (+ x %sq) 5 (%text-w g f 11 17)) (- (+ y %sq) 16) f 11 17 ink))
-                 (List ref (sq-file sq) %files))))
-            (List range 0 64))
-          (Vector set! slot b g)
+                 (List ref (sq-file sq) %files)))))
+          (Vector set! slot (pair name b) g)
           (Heap collect)))
-    (Vector ref slot g)))
+    (rest (Vector ref slot g))))
 
 ; --- what is where ------------------------------------------------------------------
 
@@ -858,7 +974,9 @@
     ; what m does now, said on its button: in a puzzle it shows the move,
     ; on your move the engine plays for you, else it stops thinking and moves
     (def m-label ((fn (_ m) (match ((eq? m (lit show)) "Show move") ((eq? m (lit play)) "Play for me") (#t "Move now"))) (%view-of v (lit m-does))))
-    (def key (list view cards hover (%view-of v (lit suggesting)) back ahead m-label))
+    (def look (%view-of v (lit board)))
+    (def face (list view look))
+    (def key (list face cards hover (%view-of v (lit suggesting)) back ahead m-label))
     (def c (Vector ref 8 g))
     (def button!
       (fn (_ x y w h label on hot live)
@@ -886,13 +1004,20 @@
     (match
       ((equal? key was) ())
       ; only a button changed: the buttons alone are drawn again
-      ((if (pair? was) (if (equal? view (first was)) (equal? cards (List ref 1 was)) #f) #f)
+      ((if (pair? was) (if (equal? face (first was)) (equal? cards (List ref 1 was)) #f) #f)
        (do (buttons! #t)
            (Vector set! 9 key g)))
       (#t
        (do (%fill! g c 0 0 %width %height %bg)
-          (%box! g c (- %bx 6) (- %by 6) (+ 12 (* 8 %sq)) (+ 12 (* 8 %sq)) 8 (list 12 13 16))
-          (%copy! g c %bx %by (%board g view) 0 0 (* 8 %sq) (* 8 %sq))
+          ((fn (_ frame)
+             (if (null? frame)
+               (%box! g c (- %bx 6) (- %by 6) (+ 12 (* 8 %sq)) (+ 12 (* 8 %sq)) 8 (list 12 13 16))
+               ; a bevel: a lit edge above and to the left of the frame, and the board set a little into it
+               (do (%box! g c (- %bx 9) (- %by 9) (+ 17 (* 8 %sq)) (+ 17 (* 8 %sq)) 6 (List map (fn (_ v) (%min 255 (+ v 56))) frame))
+                   (%box! g c (- %bx 8) (- %by 8) (+ 16 (* 8 %sq)) (+ 16 (* 8 %sq)) 6 frame)
+                   (%box! g c (- %bx 2) (- %by 2) (+ 4 (* 8 %sq)) (+ 4 (* 8 %sq)) 2 (List map (fn (_ v) (int/ v 2)) frame)))))
+           (List ref 3 (%material look)))
+          (%copy! g c %bx %by (%board g view look) 0 0 (* 8 %sq) (* 8 %sq))
           (%box! g c %bar-x %by %bar-w (* 8 %sq) 5 (list 40 40 46))
           (%box! g c %px 14 %pw 70 10 %card)
           (%box! g c %px 96 %pw 104 10 %card)

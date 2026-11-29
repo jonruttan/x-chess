@@ -7,7 +7,7 @@ loaded as a lang: a game against the engine at the terminal, and the
 Universal Chess Interface for chess GUIs and other engines.
 
     x -l chess -- [--white|--black|--both] [--fen FEN] [--time SECONDS] [--depth N] [--think] [--engine CMD] [--line] [--letters] [--coach]
-                  [--board wood|green|blue|grey|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]
+                  [--board wood|marble|slate|green|blue|grey|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]
     x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]
     x -l chess -- --uci
     x -l chess -- --perft N [--fen FEN]
@@ -30,8 +30,8 @@ engine's thinking, each depth's score and line as it finishes, and the
 moves, the last one marked.  The last move's squares are yellowed, a king in check is red.
 
 The board comes in themes, `--board NAME` or `:board NAME` (`:board`
-alone steps to the next): wood, the default, green, blue and grey draw
-each side's pieces solid in its own colour, white's white and black's
+alone steps to the next): wood, the default, marble, slate, green, blue
+and grey draw each side's pieces solid in its own colour, white's white and black's
 black, on squares of those colours; ascii draws the pieces as letters,
 white's in upper case, with no colour, the dark squares dotted, the
 last move's squares dashed and the others marked in reverse video.
@@ -86,6 +86,12 @@ puzzles and the settings are boxes of rows and buttons to click, and a
 click outside a box closes it; the game's end offers a new game or a
 move taken back.  Every key the terminal takes works the same, typed
 moves too.
+
+The window's board is green unless `--board` asks for another look,
+and the settings change it.  Wood, marble and slate are drawn as the
+materials: wood with its grain, marble with a vein to a square, slate
+with a finer light, each lit unevenly, with seams between the squares
+and a bevelled frame.  Green, blue and grey are plain colour.
 
 ## The score
 
