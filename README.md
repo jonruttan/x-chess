@@ -8,7 +8,7 @@ Universal Chess Interface for chess GUIs and other engines.
 
     x -l chess -- [--white|--black|--both] [--fen FEN] [--time SECONDS] [--depth N] [--think] [--engine CMD] [--line] [--letters] [--coach]
                   [--board wood|marble|slate|green|blue|grey|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]
-                  [--sound off|soft|full] [--music off|soft|full]
+                  [--sound off|soft|full] [--music off|soft|full] [--clock M+S|off]
     x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]
     x -l chess -- --uci
     x -l chess -- --perft N [--fen FEN]
@@ -55,7 +55,7 @@ commands:
     l        analyse: the engine thinks until a key is pressed, and both
              sides are yours
     t        show or hide the thinking
-    ,        settings: your side, the engine's time, the board box
+    ,        settings: your side, the engine's time, the clock, the board box
              (below), the coach, the thinking, suggestions and analysis
     z        puzzles (below)
     j        the coach, on or off (below)
@@ -67,7 +67,7 @@ commands:
 
 and `:` takes a command: `fen FEN`, `time S`, `depth N`, `engine CMD`,
 `save FILE` (the game as PGN), `white`, `black`, `both`, `new`,
-`puzzle [THEME|daily]`, `puzzles FILE [THEME] [LOW-HIGH]`, `coach`,
+`clock M+S|off`, `puzzle [THEME|daily]`, `puzzles FILE [THEME] [LOW-HIGH]`, `coach`,
 `suggest`, `board [NAME]`.
 
 ## The board box
@@ -87,16 +87,40 @@ any other key goes back to the settings.
 Each is on, quick or figures at first.  In a window the letters are
 bold, each in its side's colour and edged in the other's.
 
+## The clock
+
+A game can be played on a chess clock: each side has M minutes and S
+seconds are added to a side's time for each move it makes (Fischer's
+increment), written M+S.  The settings choose one (c steps through off,
+1+0, 3+2, 5+3, 10+5, 15+10 and 30+20; in a window each is a button),
+`:clock M+S` or `--clock M+S` any other, and `off`, the default, plays
+without one.  Chosen during a game, a clock is the next game's.
+
+Each side's time is shown at the end of its strip, minutes and seconds
+and tenths under ten seconds, lit while it runs and red under ten
+seconds.  The clocks start with the game's first move; then the side to
+move's runs, but not while a box is shown, in analysis or in a puzzle.
+Taking a move back takes the clocks back with it.  A side whose time
+runs out loses on time, unless the other has only its king, which
+cannot mate: then it is drawn (FIDE's Laws of Chess, 6.9).  A game
+saved then has its `TimeControl` and `Termination` tags.
+
+On a clock the engine thinks its share of what it has left: that over
+32 and three quarters of the increment, never more than half of it, as
+it does for a GUI's `go wtime`.  Its time runs while it thinks, so it
+can lose on time too; an outside engine (`--engine`) is told both
+clocks.  Off a clock it thinks its time a move (`--time`, the settings).
+
 ## Settings kept
 
 What the settings box, the board box and the puzzles box choose is kept
-between runs: the side you play, the engine's time, the sound, the coach,
+between runs: the side you play, the engine's time, the clock, the sound, the coach,
 suggested moves, everything in the board box, the order puzzles are set
 in and whether those solved are passed over.  Each is stored when it is
 changed, in a box or by the key or command that shares its toggle (`j`,
 `s`, `p`, `:coach`, `:suggest`, `:board`), and read back at the next
 start.  An option given on the command line (`--black`, `--time`,
-`--board`, `--letters`, `--coach`, `--unsolved`, `--random`, `--one`)
+`--board`, `--letters`, `--coach`, `--clock`, `--unsolved`, `--random`, `--one`)
 holds for that run and leaves the stored setting as it was.
 
 They are kept in `$X_CHESS_SETTINGS`, else `settings.xon` in
@@ -115,6 +139,7 @@ They are kept in `$X_CHESS_SETTINGS`, else `settings.xon` in
     (mark-moves off)
     (slide slow)
     (letters off)
+    (clock "5+3")
 
 A file that is not there or does not read gives the defaults, as does a
 setting that is not one of its values.

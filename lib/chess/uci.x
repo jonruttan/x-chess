@@ -23,6 +23,7 @@
 (import chess/tables tables-allow-build!)
 (import chess/game game-new game-pos game-play! game-fen)
 (import chess/show show-board)
+(import chess/clock clock-budget clock-togo)
 (import x/sys/gc)
 (import x/core/doors io-display-to-str int/ int% int* int=)
 
@@ -68,19 +69,16 @@
 ; --- go -------------------------------------------------------------------------------
 
 ; How long to think, in milliseconds, for a go of WORDS with SIDE to
-; move: movetime if given, else a slice of the clock, else no limit.
+; move: movetime if given, else a slice of the clock (clock-budget), else
+; no limit.
 (def uci-think-ms
   (fn (_ words side)
     (def movetime (%after words "movetime" 0))
     (def clock (%after words (if (= side 0) "wtime" "btime") 0))
-    (def inc (%after words (if (= side 0) "winc" "binc") 0))
-    (def togo (%after words "movestogo" 30))
     (match
       ((< 0 movetime) movetime)
       ((< 0 clock)
-        ; a share of what is left, never more than half of it
-        ((fn (_ ms) (if (< (int/ clock 2) ms) (int/ clock 2) ms))
-         ((fn (_ ms) (if (< ms 50) 50 ms)) (+ (int/ clock (if (< togo 1) 30 (+ togo 2))) (int/ (int* inc 3) 4)))))
+        (clock-budget clock (%after words (if (= side 0) "winc" "binc") 0) (%after words "movestogo" clock-togo)))
       (#t 0))))
 
 (def %score-text

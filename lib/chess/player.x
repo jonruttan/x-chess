@@ -44,12 +44,16 @@
 
 ; The move PL chooses in game G, at most DEPTH plies and MS milliseconds
 ; (0 for no limit), POLL answering true to stop and INFO handed each
-; report: the last report, or () when there is no move.
+; report: the last report, or () when there is no move.  A game on a
+; clock gives its times, (WHITE BLACK WHITE-INC BLACK-INC) in
+; milliseconds, or (), after INFO: an outside engine is told them in
+; place of MS, x-chess's own thinks MS, its share of them.
 (def player-think
-  (fn (_ pl g depth ms poll info)
+  (fn (_ pl g depth ms poll info . more)
+    (def times (if (null? more) () (first more)))
     (if (player-builtin? pl)
       (best-move (game-pos g) (book-current) (if (< depth 1) 64 depth) ms 0 poll info)
-      (engine-think (Vector ref 0 pl) g depth ms poll info))))
+      (engine-think (Vector ref 0 pl) g depth (if (null? times) ms times) poll info))))
 
 (def player-new-game!
   (fn (_ pl) (unless (player-builtin? pl) (engine-new-game! (Vector ref 0 pl)))))

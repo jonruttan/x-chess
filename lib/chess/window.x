@@ -41,7 +41,7 @@
 (import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
   tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found! tui-view tui-sel
-  tui-cues-take! tui-sound tui-music)
+  tui-cues-take! tui-sound tui-music tui-tick! tui-fell? tui-think-ms tui-think-times tui-pace)
 (import chess/gui gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-scale)
 (import chess/sound sound-make sound-play! sound-close!)
 (import chess/music music-make music-pump! music-close!)
@@ -76,7 +76,8 @@
 (def %sound 20)    ; the sounds, as chess/sound makes them, or ()
 (def %loud 21)     ; the loudness they were made at
 (def %music 22)    ; the music playing, as chess/music makes it, or ()
-(def %slots 23)
+(def %flagged 23)  ; whether a flag fell since a search last asked
+(def %slots 24)
 
 (def %get (fn (_ w i) (Vector ref i w)))
 (def %put! (fn (_ w i v) (Vector set! i v w)))
@@ -247,7 +248,13 @@
     (when (< 250 gap) (%note! w (Str8 append "input waited " (io-display-to-str gap) " ms during " (%get w %doing))))
     (%put! w %pumped now)
     (unless (null? (%get w %music)) (music-pump! (%get w %music) (tui-music (%get w %st))))
-    (%pump-all! w)))
+    (%pump-all! w)
+    ; the clocks drawn again when they show something new
+    ((fn (_ t) (when t (%changed! w)) (when (eq? t (lit fell)) (%put! w %flagged #t))) (tui-tick! (%get w %st)))))
+
+; Whether a flag fell since this was last asked.
+(def %flag-fell!
+  (fn (_ w) ((fn (_ f) (%put! w %flagged #f) f) (eq? (%get w %flagged) #t))))
 
 ; --- drawing ------------------------------------------------------------------------
 
@@ -279,7 +286,7 @@
     (if (not (%get w %intro)) v
       ((fn (_ strips)
          (def you (fn (_ s) (str=? (first s) "You")))
-         (def secs (Str8 append (io-display-to-str (int/ (tui-ms (%get w %st)) 1000)) " s a move"))
+         (def secs (tui-pace (%get w %st)))
          (pair (pair (lit intro)
                  (match ((if (you (first strips)) (you (List ref 1 strips)) #f) "You play both sides")
                         ((you (List ref 1 strips)) (Str8 append "You play " (if (= 0 (List ref 1 (List ref 1 strips))) "White" "Black") " · " secs))
@@ -362,30 +369,37 @@
 (def %is? (fn (_ s) (fn (_ k) (if (str? k) (str=? k s) #f))))
 
 ; The poll a search makes while it plays: m stops it, q, ctrl-c and
-; closing the window stop it and leave, anything else waits.
+; closing the window stop it and leave, a fallen flag stops it, anything
+; else waits.
 (def %playing-poll
   (fn (_ w)
     (fn (_)
       (%take! w)
       (match
+        ((%flag-fell! w) #t)
         ((%pull! w (%is? "m")) #t)
         ((%pull! w (fn (_ k) (if ((%is? "q") k) #t (eq? k (lit interrupt))))) (do (tui-key! (%get w %st) "q") #t))
         (#t #f)))))
 
-; The poll while analysing or scoring: anything to act on ends it.
-(def %waiting-poll (fn (_ w) (fn (_) (%take! w) (not (null? (%get w %queue))))))
+; The poll while analysing or scoring: anything to act on ends it, or a
+; fallen flag.
+(def %waiting-poll
+  (fn (_ w) (fn (_) (%take! w) (if (%flag-fell! w) #t (not (null? (%get w %queue)))))))
 
+; The engine thinks, as chess/app's %think: TIMES the clocks an outside
+; engine is told, or ().
 (def %think
-  (fn (_ w poll ms)
+  (fn (_ w poll ms times)
     (def st (%get w %st))
     (def g (tui-game st))
     (def p (game-pos g))
     (tui-thinking-clear! st)
     (%put! w %stale #t)
+    (%put! w %flagged #f)
     (%frame! w)
     (def began (%ms))
     (def r (player-think (tui-engine st) g (if (= ms 0) 64 (tui-depth st)) ms poll
-             (fn (_ r) (tui-report! st p r) (%put! w %stale #t) (%frame! w))))
+             (fn (_ r) (tui-report! st p r) (%put! w %stale #t) (%frame! w)) times))
     ((fn (_ took) (when (if (< 0 ms) (< (+ ms 1000) took) #f)
                     (%note! w (Str8 append "a " (io-display-to-str ms) " ms search took " (io-display-to-str took) " ms"))))
      (- (%ms) began))
@@ -397,17 +411,17 @@
 (def %engine-move!
   (fn (_ w)
     (def st (%get w %st))
-    (def r (%think w (%playing-poll w) (tui-ms st)))
+    (def r (%think w (%playing-poll w) (tui-think-ms st) (tui-think-times st)))
     (match
       ((tui-quit? st) ())
-      ((null? r) (tui-message! st "The engine has no move."))
+      ((null? r) (unless (tui-fell? st) (tui-message! st "The engine has no move.")))
       (#t (tui-engine-played! st (List ref 4 r) r)))
     (%changed! w)))
 
 (def %hint!
   (fn (_ w)
     (def st (%get w %st))
-    (def r (%think w (%playing-poll w) (%min 3000 (tui-ms st))))
+    (def r (%think w (%playing-poll w) (%min 3000 (tui-ms st)) ()))
     (unless (null? r) (tui-hint! st (List ref 4 r) r))
     (%changed! w)))
 
@@ -510,7 +524,7 @@
       ((tui-work! st) (do (%changed! w) (self w)))
       ((not (null? (tui-coach-wanted st))) (do (%doing! w "coaching") (%coach-search! w (tui-coach-wanted st)) (self w)))
       ((tui-engine-to-move? st) (do (%doing! w "the engine's move") (%engine-move! w) (self w)))
-      ((tui-analysing? st) (do (%doing! w "analysis") (%think w (%waiting-poll w) 0) (%changed! w) (%wait! w) (self w)))
+      ((tui-analysing? st) (do (%doing! w "analysis") (%think w (%waiting-poll w) 0 ()) (%changed! w) (%wait! w) (self w)))
       (#t (do (%idle! w) (self w))))))
 
 ; Play in a window drawn through FRONT, Sdl or Web, with OPTS as

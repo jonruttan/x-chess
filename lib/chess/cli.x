@@ -7,7 +7,7 @@
 ; @license MIT No Attribution (MIT-0)
 ;
 ;   x -l chess -- [--white|--black|--both] [--fen FEN] [--time S] [--depth N] [--think] [--engine CMD]
-;                  [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]
+;                  [--clock M+S|off] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]
 ;   x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]
 ;   x -l chess -- --uci
 ;   x -l chess -- --perft N [--fen FEN]
@@ -36,6 +36,7 @@
 (import x/sys/sdl)
 (import x/sys/web)
 (import chess/tui tui-theme tui-theme-names)
+(import chess/clock clock-control)
 (import chess/puzzle puzzle-set puzzle-list-source puzzle-file-lines puzzle-filter puzzle-range puzzle-library)
 (import x/sys/date)
 (import chess/book book-use!)
@@ -62,7 +63,7 @@
   (Str8 join "\n"
     (list "usage: x -l chess -- [--white|--black|--both] [--fen FEN] [--time SECONDS] [--depth N] [--think] [--engine CMD] [--line] [--letters] [--coach]"
           "                         [--board wood|marble|slate|green|blue|grey|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]"
-          "                         [--sound off|soft|full] [--music off|soft|full]"
+          "                         [--sound off|soft|full] [--music off|soft|full] [--clock M+S|off]"
           "       x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]"
           "       x -l chess -- --uci"
           "       x -l chess -- --perft N [--fen FEN]"
@@ -75,6 +76,8 @@
           "--window plays it in a window, pieces clicked or dragged; --web in a browser tab"
           "instead, its address printed, --listen ADDRESS[:PORT] where to listen (127.0.0.1, 8080 on);"
           "--sound how loud the window's sounds are, full unless asked."
+          "--clock plays on a chess clock, M minutes each and S seconds added a move (5+3), the engine"
+          "thinking by it; off plays without one, the engine thinking --time a move."
           "--music how loud the window's music is, soft unless asked: Bach, Satie and Chopin, a piece after another."
           "--board draws the board in a look: wood (the terminal's default), marble, slate, green (the window's), blue, grey, or ascii,"
           "letters and no colour."
@@ -153,6 +156,10 @@
            (if (null? s) (list (pair (lit error) (Str8 append a " takes off, soft or full")))
              (self (List drop 2 args) (pair (pair (if (str=? a "--sound") (lit sound) (lit music)) s) opts))))
          (match ((null? value) ()) ((str=? value "off") (lit off)) ((str=? value "soft") (lit soft)) ((str=? value "full") (lit full)) (#t ()))))
+      ((str=? a "--clock")
+        (if (if (null? value) #f (if (str=? value "off") #t (not (null? (clock-control value)))))
+          (self (List drop 2 args) (pair (pair (lit clock) (if (str=? value "off") #f value)) opts))
+          (list (pair (lit error) "--clock takes minutes and seconds added a move, M+S, or off"))))
       ((str=? a "--listen")
         (if (if (null? value) #t (null? (%listen-of value)))
           (list (pair (lit error) "--listen takes an address, ADDRESS:PORT or :PORT"))
@@ -244,7 +251,8 @@
       (if (null? (%opt opts (lit think))) () (list (pair (lit think) #t)))
       (if (null? (%opt opts (lit letters))) () (list (pair (lit letters) #t)))
       (if (null? (%opt opts (lit board))) () (list (pair (lit board) (%opt opts (lit board)))))
-      (if (null? (%opt opts (lit coach))) () (list (pair (lit coach) #t))))))
+      (if (null? (%opt opts (lit coach))) () (list (pair (lit coach) #t)))
+      (if (null? (Assoc find (lit clock) opts)) () (list (pair (lit clock) (%opt opts (lit clock))))))))
 
 ; The puzzles OPTS ask for, those of --theme and --rating: the lines of
 ; --puzzles FILE that hold them, else the library's, else (--puzzle
