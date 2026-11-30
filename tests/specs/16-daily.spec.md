@@ -84,7 +84,7 @@ out; no spec reaches the network.
 ```output
 Asking lichess for the puzzle of the day...
    ●  x-chess (Black)   +5                                    Puzzle 1 · 0 of 1 solved · rated 1868
-A sacrifice: the lichess puzzle of the day: White to move.
+A puzzle: the lichess puzzle of the day: White to move.
 Right.  Black replies Bxg7: your move.
 Right.  Solved in 7.3 s (1 of 1 solved): z for the next puzzle.
 You have solved today's puzzle, u52YY, rated 1868.

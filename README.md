@@ -50,7 +50,7 @@ commands:
     n        a new game
     v        turn the board
     w        play the other side
-    i        a hint, its squares marked
+    i        a hint, a rung a press: the idea, the piece, then the move
     m        the engine moves now: it stops thinking, or plays for you
     l        analyse: the engine thinks until a key is pressed, and both
              sides are yours
@@ -231,8 +231,9 @@ solution's reply, and any move that mates solves the puzzle.  In a
 mate, another move that still forces mate in the moves left is right
 too, answered with the defence that holds out longest: a mate search
 of its own finds it, trying the attacker's checks, in a few seconds
-for a mate in four.  In a puzzle, `i` marks the solution's next move, `m` makes it
-for you, `z` goes on to the next puzzle and `n` leaves the puzzles for
+for a mate in four.  A puzzle is set saying only whether it is a mate;
+in a puzzle, `i` gives its theme, then the piece the solution moves,
+then its move, `m` makes the move for you, `z` goes on to the next puzzle and `n` leaves the puzzles for
 a new game.  A puzzle counts as solved when it was solved with no wrong
 move, hint or move shown.
 
@@ -245,12 +246,26 @@ theme, how many of the rated puzzles finished in its band were solved.
 
 ## The coach
 
-`--coach`, `j` or `:coach` has the engine judge your moves.  When the
-engine moves, the second move of its line is the reply it expects of
-you, and its score the one it expects to see when it next moves.  Its
-next score, less that, is what your move cost: from 0.70 of a pawn an
-inaccuracy, from 1.50 a mistake, from 3 a blunder, and the move it
-expected is named.
+`--coach`, `j` or `:coach` turns on the coach, which has a card of its
+own in the panel.  While you think it looks for the best two moves of
+your position, as suggestions are found (shown only when `s` is on
+too), then for a threat: the other side's best move were you to pass.
+One that gains 1.50 or more is said, "Black threatens mate: Qxf2#.",
+and drawn as an arrow in a window.  None is looked for when you are in
+check.
+
+When you move, your move is judged before the engine replies, against
+the best move from the same position, by x-chess's own search
+whichever engine plays: your move is searched alone, as deep as the
+best was.  What it lost names it: under 0.70 of a pawn good, from 0.70
+an inaccuracy, from 1.50 a mistake, from 3 a blunder.  The card says
+what the move lost, the answer to it and what it does, and the move
+that was better and what that does, each from its line: a mate, the
+material the line wins, a capture, a check, castling.  The best move
+is praised, and called the only good move when the next best loses
+1.50 or more.  In a window the answer and the better move are arrows,
+each on the position it is played from: `[` steps back to the better
+one.
 
 ## Playing a line at a time
 

@@ -28,7 +28,7 @@
 (import chess/search search-best search-excluding)
 (import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key? tui-draw!
-  tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested!)
+  tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found!)
 
 (def %esc (fn (_ text) (Str8 append "\x1b" text)))
 
@@ -137,7 +137,18 @@
 (def %hint!
   (fn (_ st screen reader)
     (def r (%think st screen (%playing-poll st reader) (%min 3000 (tui-ms st))))
-    (unless (null? r) (tui-hint! st (List ref 4 r)))))
+    (unless (null? r) (tui-hint! st (List ref 4 r) r))))
+
+; The coach's search WANTED (tui-coach-wanted's), any key stopping it to
+; be acted on; a stopped search is not reported, and is made again.
+(def %coach-search!
+  (fn (_ st screen reader wanted)
+    (def stopped (Vector of #f))
+    (def poll (fn (_) (if (%waiting? reader 0) (do (Vector set! 0 #t stopped) #t) #f)))
+    (def r (search-excluding (List ref 1 wanted) (List ref 2 wanted) (List ref 3 wanted) (List ref 4 wanted) 0 poll (fn (_ r) ())))
+    (Heap collect)
+    (unless (Vector ref 0 stopped) (tui-coach-found! st wanted r))
+    (%show! st screen)))
 
 (def %min (fn (_ a b) (if (< a b) a b)))
 
@@ -217,6 +228,8 @@
       ((not (null? %later))
         ((fn (_ key) (set! %later (rest %later)) (%act! st screen reader key) (self st screen reader)) (first %later)))
       ((tui-work! st) (self st screen reader))
+      ((not (null? (tui-coach-wanted st)))
+        (do (%coach-search! st screen reader (tui-coach-wanted st)) (%pressed! st screen reader) (self st screen reader)))
       ((tui-engine-to-move? st) (do (%engine-move! st screen reader) (self st screen reader)))
       ((tui-analysing? st)
         (do (%think st screen (%analysing-poll reader) 0)
