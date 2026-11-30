@@ -1597,6 +1597,9 @@
         (list "green" (lit figures) (list 108 65 186 143 179 136 110 67 116 73 167 231 16 22 160 253 238))
         (list "blue" (lit figures) (list 110 67 186 143 114 71 146 103 180 137 203 231 16 24 160 253 238))
         (list "grey" (lit figures) (list 248 242 186 143 114 71 117 74 116 73 203 231 16 236 160 253 238))
+        ; a book's diagram hatches its dark squares, which a terminal cannot:
+        ; they are a pale grey under near-white light ones
+        (list "diagram" (lit figures) (list 254 249 186 143 114 71 117 74 116 73 203 231 16 236 160 253 238))
         (list "ascii" (lit ascii) (List repeat 17 ()))))
 
 ; The theme named NAME, or ().

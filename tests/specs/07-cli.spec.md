@@ -34,7 +34,7 @@ chess/cli: the options, and what is answered without a game.
              (chess-options (list "--board") ())))
 ```
 ---
-    ((('board . "ascii")) (('error . "--board takes one of wood, marble, slate, green, blue, grey, ascii")) (('error . "--board takes one of wood, marble, slate, green, blue, grey, ascii")))
+    ((('board . "ascii")) (('error . "--board takes one of wood, marble, slate, green, blue, grey, diagram, ascii")) (('error . "--board takes one of wood, marble, slate, green, blue, grey, diagram, ascii")))
 
 ### --listen takes an address, an address and a port, or a port alone
 
