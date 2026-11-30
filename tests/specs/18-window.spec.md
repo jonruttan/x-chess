@@ -131,7 +131,7 @@ window's events, needs a window and is not run here.
 (('key "1") ('key "x") ('key ">") ('box) ('key 'escape))"Puzzles, rated below 1000"()
 ```
 
-### the settings: the side you play, the engine's time, the toggles, the board box; another key closes each
+### the settings: the side you play, the clock, the engine's time, the toggles, the board box; another key closes each
 
 ```chess
 (def st (tui-make ()))
@@ -151,9 +151,9 @@ window's events, needs a window and is not run here.
 ```
 ---
 ```output
-((("White" #f) ("Black" #t) ("Both" #f)) (("1 s" #f) ("2 s" #t) ("5 s" #f) ("10 s" #f)) (("Turn" #f)) (("Choose" #f)) (("off" #f) ("soft" #f) ("full" #t)) (("off" #f) ("soft" #t) ("full" #f)) (("on" #t)) (("on" #t)) (("off" #f)) (("off" #f)))
-((("wood" #f) ("marble" #f) ("slate" #t) ("green" #f) ("blue" #f) ("grey" #f)) (("on" #t)) (("on" #t)) (("on" #t)) (("on" #t)) (("off" #f) ("quick" #t) ("slow" #f)) (("figures" #t) ("letters" #f)))
-(2000 8 "slate")14(() #f)
+((("White" #f) ("Black" #t) ("Both" #f)) (("off" #t) ("1+0" #f) ("3+2" #f) ("5+3" #f) ("10+5" #f) ("15+10" #f) ("30+20" #f)) (("1 s" #f) ("2 s" #t) ("5 s" #f) ("10 s" #f)) (("Turn" #f)) (("Choose" #f)) (("off" #f) ("soft" #f) ("full" #t)) (("off" #f) ("soft" #t) ("full" #f)) (("on" #t)) (("on" #t)) (("off" #f)) (("off" #f)))
+((("wood" #f) ("marble" #f) ("slate" #t) ("green" #f) ("blue" #f) ("grey" #f) ("diagram" #f)) (("on" #t)) (("on" #t)) (("on" #t)) (("on" #t)) (("off" #f) ("quick" #t) ("slow" #f)) (("figures" #t) ("letters" #f)))
+(2000 8 "slate")15(() #f)
 ```
 
 ### the game's end has buttons: a new game, a move taken back

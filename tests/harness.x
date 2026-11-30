@@ -112,7 +112,7 @@
 
 (def spec-coached (fn (_ fen) (tui-make (list (pair (lit coach) #t) (pair (lit fen) fen) (pair (lit side) (lit white))))))
 
-; A clock for the board's (clock) option: each read answers the next of
+; A time source for the board's (now) option: each read answers the next of
 ; TIMES, in milliseconds, and the last once they run out, so a puzzle's
 ; solve time is the same every run.
 (def spec-clock
@@ -139,3 +139,7 @@
     (List append (spec-box-lines st (list ",") (list "w b a" "1 2 5 0" "j " "s "))
                  (spec-box-lines st (list "," "o") (list "c " "k " "m " "x " "g " "d " "p "))
                  (spec-box-lines st (list "z") (list "o " "u ")))))
+
+; TEXT's characters, each a key to press.
+(def spec-chars
+  (fn (_ text) (List map (fn (_ i) (Str8 slice i (+ i 1) text)) (List range 0 (Str8 length text)))))

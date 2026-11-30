@@ -44,6 +44,8 @@
 (import chess/coach coach-judge coach-verdict-text coach-passed coach-threat coach-idea coach-piece-text
   coach-meaning coach-judge-terms coach-threat-terms)
 (import chess/openings openings-path openings-notes-path openings-load openings-notes-load openings-family openings-of openings-note)
+(import chess/clock clock-control clock-control-text clock-make clock-base clock-increment clock-running clock-left
+  clock-start! clock-stop! clock-moved! clock-undo! clock-fallen? clock-text clock-low? clock-budget clock-togo)
 
 (def %game 0)
 (def %view 1)       ; the side at the bottom: 0 white, 8 black
@@ -83,7 +85,7 @@
 (def %theme 35)       ; how the board is drawn: one of %themes
 (def %order 36)       ; the order puzzles are set in: easiest, random, or one (one at random)
 (def %skip 37)        ; whether puzzles solved before are passed over
-(def %clock 38)       ; a function answering the milliseconds since some time
+(def %now 38)         ; a function answering the milliseconds since some time
 (def %roll 39)        ; a function answering a number below its argument, drawn at random
 (def %scores 40)      ; the positions scored: (FEN score depth), white's view, newest first
 (def %suggest 41)     ; whether the engine suggests your moves
@@ -104,11 +106,15 @@
 (def %verdict 56)     ; the coach on your last move: (VERDICT LINES ARROWS MEANINGS), or ()
 (def %threat 57)      ; (FEN . THREAT), THREAT as coach-threat answers it with MEANINGS after, for the position it was looked for in
 (def %spotted 58)     ; the square the hint ladder marks, or -1, set as it is drawn
-(def %openings 59)    ; the opening table, read at first need: unread, () when it cannot be, or a Dict
-(def %notes 60)       ; the notes on the openings, read as the table is: unread or an alist
-(def %opening 61)     ; (KEY . OPENING), the game's opening as openings-of answers it, for the game KEY names
-(def %said 62)        ; the terms whose meanings were said this game
-(def %slots 63)
+(def %control 59)     ; the time control games are played at, (BASE . INC), or #f for none
+(def %timer 60)       ; the game's clock, as chess/clock makes it, or ()
+(def %fell 61)        ; the game lost or drawn on time, (RESULT . REASON), or ()
+(def %ticked 62)      ; (AT . TEXT): when the clocks were last read and what they showed
+(def %openings 63)    ; the opening table, read at first need: unread, () when it cannot be, or a Dict
+(def %notes 64)       ; the notes on the openings, read as the table is: unread or an alist
+(def %opening 65)     ; (KEY . OPENING), the game's opening as openings-of answers it, for the game KEY names
+(def %said 66)        ; the terms whose meanings were said this game
+(def %slots 67)
 
 (def %get (fn (_ st i) (Vector ref i st)))
 (def %max (fn (_ a b) (if (< a b) b a)))
@@ -134,7 +140,9 @@
         (list (lit mark-moves) boolean? (fn (_ st) (%get st %mark-moves)))
         (list (lit letters) boolean? (fn (_ st) (%get st %letters)))
         (list (lit slide) (fn (_ v) (not (null? (Assoc find v %slides)))) (fn (_ st) (%get st %slide)))
-        (list (lit music) (fn (_ v) (List includes? v %sounds)) (fn (_ st) (%get st %music)))))
+        (list (lit music) (fn (_ v) (List includes? v %sounds)) (fn (_ st) (%get st %music)))
+        (list (lit clock) (fn (_ v) (if (eq? v #f) #t (if (str? v) (not (null? (clock-control v))) #f)))
+              (fn (_ st) ((fn (_ c) (if c (clock-control-text c) #f)) (%get st %control))))))
 
 ; How a move slides in a window: the choice, its milliseconds, what is
 ; said of it.
@@ -200,7 +208,9 @@
     (%put! st %theme ((fn (_ t) (if (null? t) (first %themes) t)) (tui-theme (pick (lit board) (opt (lit board-default) "")))))
     (%put! st %order (pick (lit order) (lit easiest)))
     (%put! st %skip (pick (lit skip) #f))
-    (%put! st %clock (opt (lit clock) (%clock-from (Sys time-of-day))))
+    (%put! st %now (opt (lit now) (%clock-from (Sys time-of-day))))
+    (%put! st %control ((fn (_ v) (if (str? v) (clock-control v) #f)) (pick (lit clock) #f)))
+    (%clock-new! st)
     (%put! st %roll (opt (lit roll) chess-roll))
     (unless (null? (opt (lit puzzles) ())) (tui-puzzles! st (opt (lit puzzles) ())))
     (unless (null? (opt (lit puzzle-lines) ())) (tui-puzzle-lines! st (opt (lit puzzle-lines) ())))
@@ -233,11 +243,157 @@
     (def p (game-pos g))
     (def flags (move-flags m))
     (def took (if (< 0 (int& flags FLAG-EP)) #t (not (= 0 (pos-piece p (move-to m))))))
+    (def side (pos-side p))
     (game-play! g m)
+    (when (%timed? st) ((fn (_ now) (clock-moved! (%get st %timer) side now) (%clock-follow! st now)) (%now-ms st)))
     (%cue! st (match ((in-check? (game-pos g)) (lit check))
                      ((< 0 (int& flags FLAG-CASTLE)) (lit castle))
                      (took (lit capture))
                      (#t (lit move))))))
+
+; --- the clock ----------------------------------------------------------------------
+;
+; With a time control chosen (%control), a game is played on a clock
+; (%timer).  The clocks start with the game's first move; then the side
+; to move's runs while the game goes on, but not in a puzzle, in
+; analysis or while a box is shown.  A side whose time runs out loses,
+; or draws when the other has only its king and so cannot mate (FIDE's
+; Laws of Chess, 6.9).  A move is timed as it is made; tui-tick! reads
+; the clocks and looks for a fallen flag, and the loops call it while
+; they wait and between a search's nodes.
+
+; The controls the settings box offers after off: some of lichess's
+; quick pairings, bullet to classical.
+(def %controls (list "1+0" "3+2" "5+3" "10+5" "15+10" "30+20"))
+
+; The control TEXT says, M+S, or #f for off or one it does not say.
+(def %control-of (fn (_ text) ((fn (_ c) (if (null? c) #f c)) (clock-control text))))
+
+; The control chosen as written: off, or M+S.
+(def %control-name (fn (_ st) ((fn (_ c) (if c (clock-control-text c) "off")) (%get st %control))))
+
+(def %now-ms (fn (_ st) ((%get st %now))))
+
+; The game's clock made new: one of the control chosen, or none.
+(def %clock-new!
+  (fn (_ st)
+    (def c (%get st %control))
+    (%put! st %timer (if c (clock-make c) ()))
+    (%put! st %fell ())
+    (%put! st %ticked (pair 0 ""))))
+
+; Whether the game is played on its clock: there is one, and no puzzle.
+(def %timed? (fn (_ st) (if (null? (%get st %timer)) #f (null? (%get st %puzzle)))))
+
+; How the game stands: lost or drawn on time, else as game-result says.
+(def %result (fn (_ st) (if (null? (%get st %fell)) (game-result (%get st %game)) (%get st %fell))))
+
+(def tui-fell? (fn (_ st) (not (null? (%get st %fell)))))
+
+; Whether the side to move's time runs.
+(def %clock-runs?
+  (fn (_ st)
+    (match ((not (%timed? st)) #f)
+           ((not (null? (%result st))) #f)
+           ((null? (game-moves (%get st %game))) #f)
+           ((%get st %analyse) #f)
+           ((if (%get st %settings) #t (if (%get st %help) #t (%get st %choose))) #f)
+           (#t #t))))
+
+; The side to move's time running at NOW, or stopped, as %clock-runs? says.
+(def %clock-follow!
+  (fn (_ st now)
+    (def k (%get st %timer))
+    (def side (pos-side (game-pos (%get st %game))))
+    (match ((%clock-runs? st) (unless (= (clock-running k) side) (clock-start! k side now)))
+           ((< -1 (clock-running k)) (clock-stop! k now))
+           (#t ()))))
+
+; The clocks as shown at NOW, both in a string.
+(def %clock-texts
+  (fn (_ st now)
+    ((fn (_ k) (Str8 append (clock-text (clock-left k 0 now)) " " (clock-text (clock-left k 8 now)))) (%get st %timer))))
+
+; The clocks read: each side's time running or stopped as the state asks,
+; a fallen flag the game's end.  Whether they show something new since
+; last read: fell when the flag fell, else #t or #f.  They are read again
+; for what they show a twentieth of a second on at the soonest.
+(def tui-tick!
+  (fn (_ st)
+    (if (not (%timed? st)) #f
+      ((fn (_ now)
+         (def k (%get st %timer))
+         (%clock-follow! st now)
+         (def side (clock-running k))
+         (match ((if (< -1 side) (clock-fallen? k side now) #f) (do (%flag! st side now) (lit fell)))
+                ((< (- now (first (%get st %ticked))) 50) #f)
+                (#t ((fn (_ old text) (%put! st %ticked (pair now text)) (not (str=? text old)))
+                     (rest (%get st %ticked)) (%clock-texts st now)))))
+       (%now-ms st)))))
+
+; Whether SIDE has only its king in P.
+(def %king-alone?
+  (fn (_ p side)
+    (List all? (fn (_ i) ((fn (_ pc) (if (= pc 0) #t (if (= (piece-colour pc) side) (= (piece-kind pc) KING) #t)))
+                          (pos-piece p (+ (* (int/ i 8) 16) (int% i 8)))))
+      (List range 0 64))))
+
+; SIDE's flag fell at NOW: the game lost, or drawn when the other cannot mate.
+(def %flag!
+  (fn (_ st side now)
+    (clock-stop! (%get st %timer) now)
+    (%put! st %fell (pair (match ((%king-alone? (game-pos (%get st %game)) (- 8 side)) "1/2-1/2") ((= side 0) "0-1") (#t "1-0")) "time"))
+    (%put! st %ticked (pair now (%clock-texts st now)))
+    (%put! st %sel -1)
+    (%put! st %promo ())
+    (%ended! st (%get st %fell))))
+
+; SIDE's clock as shown at NOW: (TEXT RUNNING? LOW?), or () when the game
+; is not played on one.
+(def %clock-shown
+  (fn (_ st side now)
+    (if (not (%timed? st)) ()
+      ((fn (_ k) ((fn (_ left) (list (clock-text left) (= (clock-running k) side) (clock-low? left))) (clock-left k side now)))
+       (%get st %timer)))))
+
+; How long the engine thinks: its share of its clock, else the time a move.
+(def tui-think-ms
+  (fn (_ st)
+    (if (not (%timed? st)) (%get st %ms)
+      ((fn (_ k) (clock-budget (clock-left k (pos-side (game-pos (%get st %game))) (%now-ms st)) (clock-increment k) clock-togo))
+       (%get st %timer)))))
+
+; The clocks as an outside engine is told them, (WHITE BLACK WHITE-INC
+; BLACK-INC) in milliseconds, or () when the game is not on one.
+(def tui-think-times
+  (fn (_ st)
+    (if (not (%timed? st)) ()
+      ((fn (_ k now) (list (%max 0 (clock-left k 0 now)) (%max 0 (clock-left k 8 now)) (clock-increment k) (clock-increment k)))
+       (%get st %timer) (%now-ms st)))))
+
+; How the engine is timed, as said: 5 s a move, or a 5+3 clock.
+(def tui-pace
+  (fn (_ st)
+    ((fn (_ c) (if c (Str8 append (clock-control-text c) " clock") (Str8 append (io-display-to-str (int/ (%get st %ms) 1000)) " s a move")))
+     (%get st %control))))
+
+; The time control C chosen, or #f for none: kept, and the game's clock
+; when no move has been made, else the next game's.
+(def %control!
+  (fn (_ st c)
+    (%put! st %control c)
+    (%store! st (lit clock))
+    (def fresh (if (null? (game-moves (%get st %game))) (null? (%get st %puzzle)) #f))
+    (when fresh (%clock-new! st))
+    (%put! st %msg (Str8 append (if c (Str8 append "Playing on a " (clock-control-text c) " clock") "Playing without a clock")
+                     (if fresh "." " from the next game.")))))
+
+; The control after the one chosen in the settings box's list, round to off.
+(def %next-control
+  (fn (_ st)
+    (def names (pair "off" %controls))
+    (def more (List drop-while (fn (_ n) (not (str=? n (%control-name st)))) names))
+    (%control-of (if (if (null? more) #t (null? (rest more))) "off" (first (rest more))))))
 
 (def tui-quit? (fn (_ st) (%get st %quit)))
 (def tui-engine (fn (_ st) (%get st %engine)))
@@ -257,7 +413,7 @@
     (match
       ((not (null? (%get st %puzzle))) #f)
       ((%get st %analyse) #f)
-      ((not (null? (game-result (%get st %game)))) #f)
+      ((not (null? (%result st))) #f)
       ((< -1 (%get st %review)) #f)
       ((eq? (%get st %human) (lit both)) #f)
       ((eq? (%get st %human) (lit white)) (= side 8))
@@ -334,7 +490,7 @@
     (match
       ((%puzzle-open? st) ())
       ((not (null? (%score-find st (pos-fen p)))) ())
-      ((if (< (%get st %review) 0) (not (null? (game-result (%get st %game)))) #f) ())
+      ((if (< (%get st %review) 0) (not (null? (%result st))) #f) ())
       ((null? (legal-moves p)) ())
       (#t p))))
 
@@ -392,10 +548,13 @@
 
 ; The engine's move M made; R, when given, is the report it came from.
 ; When M is the move R chose, R's score, a ply shallower, is the new
-; position's.
+; position's.  A move found after the engine's flag fell is not made.
 (def tui-engine-played!
   (fn (_ st m . more)
-    (def r (if (null? more) () (first more)))
+    (unless (tui-fell? st) (%engine-played! st m (if (null? more) () (first more))))))
+
+(def %engine-played!
+  (fn (_ st m r)
     (def g (%get st %game))
     (def san (move-san (game-pos g) m))
     (def carried
@@ -674,16 +833,26 @@
 
 ; After a move: the game's end said, if it has come.
 (def %after-move!
-  (fn (_ st)
-    (def r (game-result (%get st %game)))
-    (unless (null? r)
-      ; a puzzle's end is heard as solved, not as a game's
-      (do (when (null? (%get st %puzzle))
-            (%cue! st (match ((str=? (first r) "1/2-1/2") (lit draw))
-                             ((eq? (%get st %human) (lit both)) (lit win))
-                             ((eq? (%get st %human) (lit white)) (if (str=? (first r) "1-0") (lit win) (lit loss)))
-                             (#t (if (str=? (first r) "0-1") (lit win) (lit loss))))))
-          (%put! st %msg (Str8 append (%result-text (first r)) " by " (rest r) ".  n starts a new game, u takes a move back."))))))
+  (fn (_ st) ((fn (_ r) (unless (null? r) (%ended! st r))) (game-result (%get st %game)))))
+
+; The game ended with result R: heard, and said.
+(def %ended!
+  (fn (_ st r)
+    ; a puzzle's end is heard as solved, not as a game's
+    (when (null? (%get st %puzzle))
+      (%cue! st (match ((str=? (first r) "1/2-1/2") (lit draw))
+                       ((eq? (%get st %human) (lit both)) (lit win))
+                       ((eq? (%get st %human) (lit white)) (if (str=? (first r) "1-0") (lit win) (lit loss)))
+                       (#t (if (str=? (first r) "0-1") (lit win) (lit loss))))))
+    (%put! st %msg (Str8 append (%over-text r) ".  n starts a new game, u takes a move back."))))
+
+; Result R, (RESULT . REASON), as said: White wins by checkmate, Black
+; wins on time, Drawn on time against a lone king.
+(def %over-text
+  (fn (_ r)
+    (match ((not (str=? (rest r) "time")) (Str8 append (%result-text (first r)) " by " (rest r)))
+           ((str=? (first r) "1/2-1/2") "Drawn on time against a lone king")
+           (#t (Str8 append (%result-text (first r)) " on time")))))
 
 (def %result-text
   (fn (_ r)
@@ -723,7 +892,7 @@
   (fn (_ st)
     (match
       ((< -1 (%get st %review)) "You are looking back: End returns to the game.")
-      ((not (null? (game-result (%get st %game)))) "The game is over: n starts a new one, u takes a move back.")
+      ((not (null? (%result st))) "The game is over: n starts a new one, u takes a move back.")
       ((not (%yours? st)) "It is not your move.")
       (#t ()))))
 
@@ -915,7 +1084,7 @@
           (%put! st %eval ()) (%coach-clear! st)
           (tui-thinking-clear! st)
           (%put! st %msg (Str8 append (puzzle-ask z) ": " (%side-name side) " to move." (%before-text st z)))
-          (%pz! st 6 ((%get st %clock)))))))
+          (%pz! st 6 ((%get st %now)))))))
 
 ; z: the next puzzle, or the choice of puzzles when none is being solved.
 (def %puzzle-key!
@@ -992,12 +1161,15 @@
 (def %times (list (pair "1" 1) (pair "2" 2) (pair "5" 5) (pair "0" 10)))
 
 ; KEY pressed with the settings shown: w b a the side you play, a time's
-; key the engine's time, v j t s l as in the game, o the board box, h the
-; sound and (sound S) that one; any other closes the box.
+; key the engine's time, c the next clock and (clock M+S) that one, v j t
+; s l as in the game, o the board box, h the sound and (sound S) that
+; one; any other closes the box.
 (def %settings-key!
   (fn (_ st key)
     (def time (if (str? key) (List find (fn (_ t) (str=? (first t) key)) %times) ()))
     (match
+      ((%is? key "c") (%control! st (%next-control st)))
+      ((if (pair? key) (eq? (first key) (lit clock)) #f) (%control! st (%control-of (List ref 1 key))))
       ((%is? key "w") (do (%put! st %human (lit white)) (%put! st %view 0) (%coach-clear! st) (%store! st (lit side))))
       ((%is? key "b") (do (%put! st %human (lit black)) (%put! st %view 8) (%coach-clear! st) (%store! st (lit side))))
       ((%is? key "a") (do (%put! st %human (lit both)) (%coach-clear! st) (%store! st (lit side))))
@@ -1043,9 +1215,14 @@
           (%pills-item (Str8 append "w b a    you play " (match ((eq? h (lit both)) "both sides") ((eq? h (lit black)) "black") (#t "white")))
             "You play"
             (list (list "White" "w" (eq? h (lit white))) (list "Black" "b" (eq? h (lit black))) (list "Both" "a" (eq? h (lit both)))))
-          (%pills-item (Str8 append "1 2 5 0  the engine thinks " (io-display-to-str secs) " s")
-            "The engine thinks"
-            (List map (fn (_ t) (list (Str8 append (io-display-to-str (rest t)) " s") (first t) (= secs (rest t)))) %times))
+          (%pills-item (Str8 append "c        the clock: " (%control-name st))
+            "The clock"
+            (List map (fn (_ n) (list n (list (lit clock) n) (str=? n (%control-name st)))) (pair "off" %controls)))
+          (if (%get st %control)
+            (%pills-item "1 2 5 0  the engine thinks by the clock" "The engine thinks by the clock" ())
+            (%pills-item (Str8 append "1 2 5 0  the engine thinks " (io-display-to-str secs) " s")
+              "The engine thinks"
+              (List map (fn (_ t) (list (Str8 append (io-display-to-str (rest t)) " s") (first t) (= secs (rest t)))) %times)))
           (%pills-item "v        turn the board" "The board" (list (list "Turn" "v" #f)))
           (%pills-item "o        the board's look, marks and pieces" "Its look and marks" (list (list "Choose" "o" #f)))
           (%pills-item (Str8 append "h        sound in a window: " (%sound-name (%get st %sound)))
@@ -1176,7 +1353,7 @@
   (fn (_ st lead)
     (%pz! st 2 ())
     (unless (%pz st 5) (do (%pz! st 3 (+ 1 (%pz st 3))) (%cue! st (lit solved))))
-    (def ms (- ((%get st %clock)) (%pz st 6)))
+    (def ms (- ((%get st %now)) (%pz st 6)))
     (def best (record-best (%record-of st) (puzzle-id (%pz st 1))))
     (record-add! (%record-of st) (%pz st 1) (not (%pz st 5)) ms)
     (%pz! st 7
@@ -1269,17 +1446,21 @@
     (%put! st %eval ()) (%put! st %puzzle ()) (%coach-clear! st) (%put! st %said ())
     ; a new game opens with no move marked: suggestions are asked for again
     (%put! st %suggest #f)
+    (%clock-new! st)
     (tui-thinking-clear! st)
     (%put! st %msg "A new game.")))
 
 (def %undo!
   (fn (_ st)
     (def g (%get st %game))
+    ; a move taken back takes the clocks back with it, a fallen flag too
+    (def back! (fn (_) (game-undo! g) (unless (null? (%get st %timer)) (clock-undo! (%get st %timer)))))
     (match
       ((null? (game-moves g)) (%put! st %msg "There is no move to take back."))
-      (#t (do (game-undo! g)
+      (#t (do (%put! st %fell ())
+              (back!)
               ; your move and the engine's reply go back together
-              (when (if (tui-engine-to-move? st) (not (null? (game-moves g))) #f) (game-undo! g))
+              (when (if (tui-engine-to-move? st) (not (null? (game-moves g))) #f) (back!))
               (%put! st %sel -1) (%put! st %review -1) (%put! st %hint 0) (%coach-clear! st)
               (%put! st %msg "Taken back."))))))
 
@@ -1293,9 +1474,15 @@
     (%put! st %msg (Str8 append "You play " (match ((eq? (%get st %human) (lit both)) "both sides")
                                                ((eq? (%get st %human) (lit black)) "black") (#t "white")) "."))))
 
-; Key KEY pressed: the state changed.  The loop asks afterwards whether
-; the engine is to think (tui-engine-to-move?, tui-wants).
+; Key KEY pressed: the state changed, the clock running or stopped as it
+; now asks (a box opened stops it).  The loop asks afterwards whether the
+; engine is to think (tui-engine-to-move?, tui-wants).
 (def tui-key!
+  (fn (_ st key)
+    (%key! st key)
+    (when (%timed? st) (%clock-follow! st (%now-ms st)))))
+
+(def %key!
   (fn (_ st key)
     (match
       ((not (null? (%get st %command))) (%command-key! st key))
@@ -1384,6 +1571,16 @@
 
 (def %words (fn (_ line) (List reject (fn (_ w) (str=? w "")) (Str8 split " " line))))
 
+; The PGN tags a game is saved with: on a clock, its TimeControl in
+; seconds, BASE+INC, and the Termination when a flag fell.
+(def %pgn-tags
+  (fn (_ st)
+    (def k (if (%timed? st) (%get st %timer) ()))
+    (List append (list (pair "Event" "x-chess game"))
+      (if (null? k) ()
+        (list (pair "TimeControl" (Str8 append (io-display-to-str (int/ (clock-base k) 1000)) "+" (io-display-to-str (int/ (clock-increment k) 1000))))))
+      (if (tui-fell? st) (list (pair "Termination" "time forfeit")) ()))))
+
 (def %run-command!
   (fn (_ st line)
     (def words (%words line))
@@ -1401,6 +1598,11 @@
       ((str=? cmd "time")
         (if (< 0 n) (do (%put! st %ms (* n 1000)) (%put! st %msg (Str8 append "The engine thinks " arg " s.")))
           (%put! st %msg "time takes a number of seconds")))
+      ((str=? cmd "clock")
+        (match ((str=? arg "") (%put! st %msg (if (%get st %control) (Str8 append "The clock is " (%control-name st) ".") "There is no clock.")))
+               ((str=? arg "off") (%control! st #f))
+               ((null? (clock-control arg)) (%put! st %msg "clock takes minutes and seconds added a move, M+S, or off"))
+               (#t (%control! st (clock-control arg)))))
       ((str=? cmd "depth")
         (if (< 0 n) (do (%put! st %depth n) (%put! st %msg (Str8 append "The engine looks " arg " plies deep at most.")))
           (%put! st %msg "depth takes a number of plies")))
@@ -1426,8 +1628,8 @@
       ((str=? cmd "save")
         (if (str=? arg "") (%put! st %msg "save takes a file name")
           (guard (e (%put! st %msg (Str8 append "x-chess: " (e msg))))
-            (do (File write-all arg (game-pgn (%get st %game) (list (pair "Event" "x-chess game"))
-                                      ((fn (_ r) (if (null? r) "*" (first r))) (game-result (%get st %game)))))
+            (do (File write-all arg (game-pgn (%get st %game) (%pgn-tags st)
+                                      ((fn (_ r) (if (null? r) "*" (first r))) (%result st))))
                 (%put! st %msg (Str8 append "Saved to " arg "."))))))
       (#t (%put! st %msg (Str8 append "No such command: " cmd ".  ? lists them."))))))
 
@@ -1451,6 +1653,9 @@
         (list "green" (lit figures) (list 108 65 186 143 179 136 110 67 116 73 167 231 16 22 160 253 238))
         (list "blue" (lit figures) (list 110 67 186 143 114 71 146 103 180 137 203 231 16 24 160 253 238))
         (list "grey" (lit figures) (list 248 242 186 143 114 71 117 74 116 73 203 231 16 236 160 253 238))
+        ; a book's diagram hatches its dark squares, which a terminal cannot:
+        ; they are a pale grey under near-white light ones
+        (list "diagram" (lit figures) (list 254 249 186 143 114 71 117 74 116 73 203 231 16 236 160 253 238))
         (list "ascii" (lit ascii) (List repeat 17 ()))))
 
 ; The theme named NAME, or ().
@@ -1676,7 +1881,7 @@
 ; scored, for its score would give it away.
 (def %assessment
   (fn (_ st p)
-    (def over (if (< (%get st %review) 0) (game-result (%get st %game)) ()))
+    (def over (if (< (%get st %review) 0) (%result st) ()))
     (def open (%puzzle-open? st))
     (def found (if open () (%score-find st (pos-fen p))))
     (unless (null? found) (%put! st %eval found))
@@ -1684,7 +1889,7 @@
     (def material (%material-text p))
     (match
       ((not (null? over))
-        (list (%result-share (first over)) (first over) (Str8 append (%result-text (first over)) " by " (rest over)) material))
+        (list (%result-share (first over)) (first over) (%over-text over) material))
       (open (list 500 "" "not shown in a puzzle" material))
       ((null? e) (list 500 "" "not scored yet" material))
       (#t (list (%share (List ref 1 e)) (%score-text (List ref 1 e)) (%standing (List ref 1 e))
@@ -1745,8 +1950,11 @@
     (pair (List flat-map (fn (_ k) (List repeat (%max 0 (- (Vector ref (+ other k) start) (count other k))) k)) (list 5 4 3 2 1))
       (- (worth side) (worth other)))))
 
+; SIDE's strip at ROW: its disc, who plays it, what it has taken, and on
+; a clock its time at NOW, ending where the board does: reversed while
+; it runs, red under ten seconds.
 (def %strip!
-  (fn (_ st screen row side p over start)
+  (fn (_ st screen row side p over start now)
     (def g (%get st %game))
     (def to-move (if (= (pos-side p) side) (null? over) #f))
     (def who
@@ -1758,7 +1966,13 @@
              (Style make (if to-move (list (lit bold) (lit reverse)) ()) () ())))
     (def x2 (Screen put screen row (+ x 1) (Str8 append who " (" (%side-name side) ")")
               (Style make (if to-move (list (lit bold)) ()) () ())))
-    (Screen put screen row (+ x2 2) (%taken st p side start) (Style make () 244 ()))))
+    (def x3 (Screen put screen row (+ x2 2) (%taken st p side start) (Style make () 244 ())))
+    (def c (%clock-shown st side now))
+    (unless (null? c)
+      ((fn (_ text)
+         (Screen put screen row (%max (+ x3 1) (- (+ %left (* 8 (Vector ref 1 %layout-v))) (Str8 length text))) text
+           (Style make (pair (lit bold) (if (List ref 1 c) (list (lit reverse)) ())) (if (if (List ref 2 c) (not (%ascii? st)) #f) 196 ()) ())))
+       (Str8 append " " (first c) " ")))))
 
 (def %panel-x (fn (_ st) (+ %left (* 8 (Vector ref 1 %layout-v)) 4)))
 
@@ -1828,7 +2042,7 @@
           ((fn (_ r) (if (< 0 r) (Str8 append " · rated " (io-display-to-str r)) "")) (puzzle-rating (%pz st 1)))))
       ((%get st %analyse) (Str8 append "Analysing with " (player-name (%get st %engine))))
       (#t (Str8 append "Playing " (player-name (%get st %engine))
-            " · " (io-display-to-str (int/ (%get st %ms) 1000)) " s a move"
+            " · " (tui-pace st)
             (if (%get st %coach) " · coached" "") (if (%get st %suggest) " · suggesting" ""))))))
 
 ; The score at row Y: the heading with who stands better, the score and
@@ -1929,7 +2143,7 @@
         "p      letters or figures q  quit"
         ""
         ":fen FEN   :time S   :depth N   :engine CMD"
-        ":save FILE   :white   :black   :both   :new"
+        ":save FILE   :white   :black   :both   :new   :clock M+S"
         ":puzzle [THEME]   :puzzles FILE [THEME] [LOW-HIGH]"
         ":coach   :suggest   :board [wood|marble|slate|green|blue|grey|ascii]"
         ""
@@ -1971,10 +2185,11 @@
         (def a (%assessment st p))
         (%draw-board! st screen)
         (%draw-bar! st screen (first a))
-        (def over (game-result (%get st %game)))
+        (def over (%result st))
         (def start (%counts (%start-pos st)))
-        (%strip! st screen (+ %top (* 8 h) 1) (%get st %view) p over start)
-        (%strip! st screen 0 (- 8 (%get st %view)) p over start)
+        (def now (if (%timed? st) (%now-ms st) 0))
+        (%strip! st screen (+ %top (* 8 h) 1) (%get st %view) p over start now)
+        (%strip! st screen 0 (- 8 (%get st %view)) p over start now)
         (%draw-panel! st screen a)
         (Screen put screen (- rows 2) 0 (%get st %msg) (Style make (list (lit bold)) () ()))
         (Screen put screen (- rows 1) 0
@@ -2040,6 +2255,7 @@
 ;   title msg input command keys  the panel's title, the message, a move or
 ;                 a : command being typed (or ()), the line of keys
 ;   strips        (TOP BOTTOM), each (WHO SIDE TO-MOVE? KINDS LEAD)
+;   clocks        (TOP BOTTOM), each (TEXT RUNNING? LOW?), or () off a clock
 ;   rows ply      the move rows, as %move-rows, and the ply shown
 ;   stats thinking   the search's figures and its lines, or () when hidden
 ;   suggesting suggest-status suggested   whether suggestions are on, what
@@ -2057,7 +2273,7 @@
     (def p (first shown))
     (def sel (%get st %sel))
     (def promo (not (null? (%get st %promo))))
-    (def over (if (< (%get st %review) 0) (game-result g) ()))
+    (def over (if (< (%get st %review) 0) (%result st) ()))
     (def start (%counts (%start-pos st)))
     (def a (%assessment st p))
     (%put! st %marked (%hint-shown st))
@@ -2072,7 +2288,7 @@
           "You" (player-name (%get st %engine)))))
     (def strip
       (fn (_ side)
-        ((fn (_ gone) (list (who side) side (if (= (pos-side p) side) (null? (game-result g)) #f) (first gone) (rest gone)))
+        ((fn (_ gone) (list (who side) side (if (= (pos-side p) side) (null? (%result st)) #f) (first gone) (rest gone)))
          (%gone p side start))))
     (def s (%suggested-for st (pos-fen (game-pos g))))
     (list (pair (lit pos) p)
@@ -2102,6 +2318,7 @@
           (pair (lit command) (%get st %command))
           (pair (lit keys) (if (null? (%get st %puzzle)) %keys-line %puzzle-keys-line))
           (pair (lit strips) (list (strip (- 8 (%get st %view))) (strip (%get st %view))))
+          (pair (lit clocks) ((fn (_ now) (list (%clock-shown st (- 8 (%get st %view)) now) (%clock-shown st (%get st %view) now))) (if (%timed? st) (%now-ms st) 0)))
           (pair (lit rows) (%move-rows st))
           (pair (lit ply) (if (< (%get st %review) 0) (List length (game-moves g)) (%get st %review)))
           (pair (lit stats) (%get st %stats))
@@ -2116,7 +2333,7 @@
                                                        (Str8 join " " (if (null? sans) () (rest sans)))))
                                    (List ref 2 row)))
               (if (null? s) () (List ref 2 s))))
-          (pair (lit over) (if (null? over) () (Str8 append (%result-text (first over)) " by " (rest over))))
+          (pair (lit over) (if (null? over) () (%over-text over)))
           (pair (lit result) (if (null? over) () (first over)))
           (pair (lit solved) (if (null? (%get st %puzzle)) () (%pz st 7)))
           (pair (lit help) (%get st %help))
@@ -2133,4 +2350,5 @@
 (provide chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
   tui-draw! tui-puzzles! tui-puzzle-lines! tui-work! tui-theme tui-theme-names tui-scored! tui-unscored tui-suggest-wanted
-  tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found! tui-view tui-sel tui-cues-take! tui-sound tui-music)
+  tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found! tui-view tui-sel tui-cues-take! tui-sound tui-music
+  tui-tick! tui-fell? tui-think-ms tui-think-times tui-pace)

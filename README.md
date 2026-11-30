@@ -7,8 +7,8 @@ loaded as a lang: a game against the engine at the terminal, and the
 Universal Chess Interface for chess GUIs and other engines.
 
     x -l chess -- [--white|--black|--both] [--fen FEN] [--time SECONDS] [--depth N] [--think] [--engine CMD] [--line] [--letters] [--coach]
-                  [--board wood|marble|slate|green|blue|grey|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]
-                  [--sound off|soft|full] [--music off|soft|full]
+                  [--board wood|marble|slate|green|blue|grey|diagram|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]
+                  [--sound off|soft|full] [--music off|soft|full] [--clock M+S|off]
     x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]
     x -l chess -- --uci
     x -l chess -- --perft N [--fen FEN]
@@ -31,8 +31,8 @@ engine's thinking, each depth's score and line as it finishes, and the
 moves, the last one marked.  The last move's squares are yellowed, a king in check is red.
 
 The board comes in themes, `--board NAME` or `:board NAME` (`:board`
-alone steps to the next): wood, the default, marble, slate, green, blue
-and grey draw each side's pieces solid in its own colour, white's white and black's
+alone steps to the next): wood, the default, marble, slate, green, blue,
+grey and diagram draw each side's pieces solid in its own colour, white's white and black's
 black, on squares of those colours; ascii draws the pieces as letters,
 white's in upper case, with no colour, the dark squares dotted, the
 last move's squares dashed and the others marked in reverse video.
@@ -55,7 +55,7 @@ commands:
     l        analyse: the engine thinks until a key is pressed, and both
              sides are yours
     t        show or hide the thinking
-    ,        settings: your side, the engine's time, the board box
+    ,        settings: your side, the engine's time, the clock, the board box
              (below), the coach, the thinking, suggestions and analysis
     z        puzzles (below)
     j        the coach, on or off (below)
@@ -67,7 +67,7 @@ commands:
 
 and `:` takes a command: `fen FEN`, `time S`, `depth N`, `engine CMD`,
 `save FILE` (the game as PGN), `white`, `black`, `both`, `new`,
-`puzzle [THEME|daily]`, `puzzles FILE [THEME] [LOW-HIGH]`, `coach`,
+`clock M+S|off`, `puzzle [THEME|daily]`, `puzzles FILE [THEME] [LOW-HIGH]`, `coach`,
 `suggest`, `board [NAME]`.
 
 ## The board box
@@ -87,16 +87,40 @@ any other key goes back to the settings.
 Each is on, quick or figures at first.  In a window the letters are
 bold, each in its side's colour and edged in the other's.
 
+## The clock
+
+A game can be played on a chess clock: each side has M minutes and S
+seconds are added to a side's time for each move it makes (Fischer's
+increment), written M+S.  The settings choose one (c steps through off,
+1+0, 3+2, 5+3, 10+5, 15+10 and 30+20; in a window each is a button),
+`:clock M+S` or `--clock M+S` any other, and `off`, the default, plays
+without one.  Chosen during a game, a clock is the next game's.
+
+Each side's time is shown at the end of its strip, minutes and seconds
+and tenths under ten seconds, lit while it runs and red under ten
+seconds.  The clocks start with the game's first move; then the side to
+move's runs, but not while a box is shown, in analysis or in a puzzle.
+Taking a move back takes the clocks back with it.  A side whose time
+runs out loses on time, unless the other has only its king, which
+cannot mate: then it is drawn (FIDE's Laws of Chess, 6.9).  A game
+saved then has its `TimeControl` and `Termination` tags.
+
+On a clock the engine thinks its share of what it has left: that over
+32 and three quarters of the increment, never more than half of it, as
+it does for a GUI's `go wtime`.  Its time runs while it thinks, so it
+can lose on time too; an outside engine (`--engine`) is told both
+clocks.  Off a clock it thinks its time a move (`--time`, the settings).
+
 ## Settings kept
 
 What the settings box, the board box and the puzzles box choose is kept
-between runs: the side you play, the engine's time, the sound, the coach,
+between runs: the side you play, the engine's time, the clock, the sound, the coach,
 suggested moves, everything in the board box, the order puzzles are set
 in and whether those solved are passed over.  Each is stored when it is
 changed, in a box or by the key or command that shares its toggle (`j`,
 `s`, `p`, `:coach`, `:suggest`, `:board`), and read back at the next
 start.  An option given on the command line (`--black`, `--time`,
-`--board`, `--letters`, `--coach`, `--unsolved`, `--random`, `--one`)
+`--board`, `--letters`, `--coach`, `--clock`, `--unsolved`, `--random`, `--one`)
 holds for that run and leaves the stored setting as it was.
 
 They are kept in `$X_CHESS_SETTINGS`, else `settings.xon` in
@@ -115,6 +139,7 @@ They are kept in `$X_CHESS_SETTINGS`, else `settings.xon` in
     (mark-moves off)
     (slide slow)
     (letters off)
+    (clock "5+3")
 
 A file that is not there or does not read gives the defaults, as does a
 setting that is not one of its values.
@@ -141,7 +166,10 @@ The window's board is green unless `--board` or a stored setting asks
 for another look, and the board box changes it.  Wood, marble and slate are drawn as the
 materials: wood with its grain, marble with a vein to a square, slate
 with a finer light, each lit unevenly, with seams between the squares
-and a bevelled frame.  Green, blue and grey are plain colour.
+and a bevelled frame.  Green, blue and grey are plain colour.  Diagram
+is a printed book's: white squares, the dark ones hatched, a thin white
+gap between a piece and the hatching, and one heavy black rule round the
+board; a terminal shows its dark squares a pale grey.
 
 The window and the tab are heard as well, the sounds made by x's own
 synthesizer: a piece set down, a capture, a castle, a check, a move
@@ -445,3 +473,9 @@ The MIDI files in `lib/chess/music/` are not under MIT-0: the Satie is
 in the public domain, and the Bach and the Chopin are under Creative
 Commons Attribution-ShareAlike 3.0. [CREDITS](lib/chess/music/CREDITS.md)
 names their maintainers, sources and licences.
+
+The SVG drawings in `lib/chess/pieces/merida/`, the diagram board's
+pieces, are Armando Hernandez Marroquin's Merida set under the GNU GPL,
+version 2 or later, not MIT-0; their [CREDITS](lib/chess/pieces/merida/CREDITS.md)
+names the source and [COPYING](lib/chess/pieces/merida/COPYING) is the
+licence.

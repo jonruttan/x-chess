@@ -34,6 +34,7 @@
 (import gfx/canvas)
 (import gfx/shape)
 (import gfx/face)
+(import chess/svg svg-paths svg-solid)
 (import x/sys/gc)
 (import x/core/doors io-display-to-str char->int str-byte-ref str-byte-len int/ int%)
 (import chess/board PAWN KNIGHT BISHOP ROOK QUEEN KING pos-piece pos-side piece-kind piece-colour sq-make sq-file sq-rank
@@ -355,6 +356,47 @@
       (list 0 8))
     v))
 
+; The pieces a book prints are Armando Hernandez Marroquin's Merida set,
+; its SVG drawings kept as published in lib/chess/pieces/merida (GPLv2+,
+; see CREDITS.md there).  A drawing is its ink: its whole shape is filled
+; white, then its ink black over it, so a white piece's body and a black
+; piece's lines are the paper.  Round it, %clear thousandths of the square
+; are left white, standing it clear of the hatching as in the diagrams Jon
+; gave.
+(def %clear 30)
+(def %pieces-dir
+  (fn (_) ((fn (_ root) (if (str? root) (Str8 append root "/lib/chess/pieces/merida/") ())) (Bundle root "chess"))))
+(def %merida-name
+  (fn (_ pc) (Str8 append (if (= (piece-colour pc) 0) "w" "b") (List ref (piece-kind pc) (list "" "P" "N" "B" "R" "Q" "K")) ".svg")))
+
+; Piece PC printed, a picture S square: its drawing's paths filled in
+; order, the first (the ink) black and the rest (the paper showing through,
+; a fading white in the drawing) white, the drawing 50 units across (5000
+; hundredths) set on the square.
+(def %printed-sprite
+  (fn (_ pc s)
+    (def paths (svg-paths (Str8 append (%pieces-dir) (%merida-name pc))))
+    (def at (fn (_ cs) (List map (fn (_ c) (List map (fn (_ p) (pair (int/ (* (first p) s 256) 5000) (int/ (* (rest p) s 256) 5000))) c)) cs)))
+    (def shape (at (svg-solid (rest (first paths)))))
+    (def c (Canvas make s s))
+    (Shape strokes! c (List map (fn (_ o) (pair #t o)) shape) (int/ (* s 256 2 %clear) 1000) (list 255 255 255))
+    (Shape fill! c (at (rest (first paths))) (list 0 0 0))
+    (List for-each (fn (_ p) (Shape fill! c (at (rest p)) (list 255 255 255))) (rest paths))
+    c))
+
+; The pieces in print at a square, made the first time a book's board is
+; drawn, kept in G's slot %printed.
+(def %printed 27)
+(def %printed-of
+  (fn (_ g)
+    (when (null? (Vector ref %printed g))
+      ((fn (_ v s)
+         (List for-each (fn (_ colour) (List for-each (fn (_ k) (Vector set! (+ colour k) (%printed-sprite (+ colour k) s) v) (Heap collect)) (List range 1 7)))
+           (list 0 8))
+         (Vector set! %printed v g))
+       (Vector make 16 ()) (* (%k g) %sq)))
+    (Vector ref %printed g)))
+
 ; --- text ---------------------------------------------------------------------------
 
 ; A size is the capitals' height H in pixels of the picture and a
@@ -464,12 +506,12 @@
 ; the last frame drew over the still picture and 22 the still it was
 ; copied whole from (see %mark!), 23 the masks kept (see %kept-mask),
 ; 24 the faces (see %face), 25 the cards' pieces (see %card-piece) and 26
-; Roboto Mono (see %mono).
+; Roboto Mono (see %mono), 27 the pieces in print (see %printed-of).
 
 ; A gui drawing at scale K: its picture K times gui-width by gui-height.
 (def gui-make
   (fn (_ k)
-    (def g (Vector make 27 ()))
+    (def g (Vector make 28 ()))
     (def sq (* k %sq))
     (Vector set! 20 k g)
     (Vector set! %faces (pair (Face shipped "Roboto-Regular") (Face shipped "Roboto-Bold")) g)
@@ -524,12 +566,14 @@
 ; A board is drawn in the look the view names: (NAME LIGHT DARK FRAME
 ; FIGURE), the squares' colours, the frame's, and what a square is
 ; figured with: the grain of wood, the veins of marble, the cleft of
-; slate, or () for plain colour.  A name not here is green.
+; slate, the hatching of a book's diagram, or () for plain colour.  A
+; name not here is green.
 
 (def %materials
   (list (list "wood" (list 226 196 150) (list 150 98 60) (list 96 60 36) (lit grain))
         (list "marble" (list 238 236 230) (list 104 110 118) (list 64 66 72) (lit veins))
         (list "slate" (list 180 190 200) (list 88 100 114) (list 50 56 64) (lit cleft))
+        (list "diagram" (list 255 255 255) (list 255 255 255) (list 0 0 0) (lit hatch))
         (list "green" %light-sq %dark-sq () ())
         (list "blue" (list 222 227 230) (list 110 140 170) () ())
         (list "grey" (list 224 224 222) (list 142 142 140) () ())))
@@ -633,6 +677,63 @@
       (* k 256) (list 0 0 0 64))
     (Heap collect)))
 
+; A book's diagram, as printed: the dark squares hatched with lines
+; rising to the right, %hatch-n of them across a square, the ink
+; %hatch-ink percent of the space between; the light squares bare, and no
+; seams.  Both are read from a printed diagram Jon gave.  It is set on a
+; white page: one rule round the board, %rule thick, the ranks' names
+; left of it in the space beside the bar and the files' under it, the
+; lower player's strip %page-foot further down to make room.
+(def %hatch-n 14)
+(def %hatch-ink 45)
+(def %rule (int/ (* %sq 4) 100))
+(def %page-foot 18)
+(def %page? (fn (_ look) (eq? (List ref 4 (%material look)) (lit hatch))))
+
+; The page a book's board is set on, in G's picture C: white, the rule
+; in FRAME round the board, and when COORDS the names of VIEW's ranks and
+; files outside it.
+(def %page!
+  (fn (_ g c view coords frame)
+    (def left (+ %bar-x %bar-w 2))
+    (def side (+ (* 8 %sq) (* 2 %rule)))
+    (%fill! g c left (- %by %rule 4) (- (+ %bx (* 8 %sq) %rule 4) left) (+ side 4 %page-foot) (list 255 255 255))
+    (%fill! g c (- %bx %rule) (- %by %rule) side side frame)
+    (when coords
+      (List for-each
+        (fn (_ i)
+          ((fn (_ rank file)
+             (%text! g c (int/ (- (+ left (- %bx %rule)) (%text-w g rank 12 15)) 2) (+ %by (* i %sq) (int/ (- %sq 12) 2)) rank 12 15 frame)
+             (%text! g c (+ %bx (* i %sq) (int/ (- %sq (%text-w g file 12 15)) 2)) (+ %by (* 8 %sq) %rule 2) file 12 15 frame))
+           (io-display-to-str (+ 1 (sq-rank (%sq-at view i 0))))
+           (List ref (sq-file (%sq-at view 7 i)) %files)))
+        (List range 0 8)))))
+
+(def %hatch!
+  (fn (_ g b view)
+    (def k (%k g))
+    (def pt (fn (_ x y) (pair (* x k 256) (* y k 256))))
+    ; the lines x + y = C across the square at X Y, C a pitch apart
+    (def lines
+      (fn (_ x y)
+        (List map
+          (fn (_ i)
+            ((fn (_ c)
+               (pair #f (list (pt (+ x (%max 0 (- c %sq))) (+ y (%min c %sq)))
+                              (pt (+ x (%min c %sq)) (+ y (%max 0 (- c %sq)))))))
+             (int/ (* (+ (* 2 i) 1) %sq) (* 2 %hatch-n))))
+          (List range 0 (* 2 %hatch-n)))))
+    (def dark
+      (List fold
+        (fn (_ acc i)
+          (if (%light? (%sq-at view (int/ i 8) (int% i 8))) acc
+            (List append (lines (* (int% i 8) %sq) (* (int/ i 8) %sq)) acc)))
+        () (List range 0 64)))
+    ; the space between two lines, square to them, is the pitch over the
+    ; square root of two: 141 hundredths
+    (Shape strokes! b dark (int/ (* k %sq 256 %hatch-ink) (* %hatch-n 141)) (list 0 0 0 255))
+    (Heap collect)))
+
 ; The squares in the look NAME, and their names when COORDS, drawn once
 ; for each side below and again when the look or COORDS changes.
 (def %board
@@ -648,7 +749,9 @@
                 (fn (_ i) (do! (%sq-at view (int/ i 8) (int% i 8)) (* (int% i 8) %sq) (* (int/ i 8) %sq) (int/ i 8) (int% i 8)))
                 (List range 0 64))))
           (each (fn (_ sq x y r c) (%fill! g b x y %sq %sq (List ref (if (%light? sq) 1 2) m))))
-          (unless (null? (List ref 4 m)) (%figure! g b view (List ref 4 m)))
+          (match ((null? (List ref 4 m)) ())
+                 ((eq? (List ref 4 m) (lit hatch)) (%hatch! g b view))
+                 (#t (%figure! g b view (List ref 4 m))))
           (each
             (fn (_ sq x y r c)
               (def ink (List ref (if (%light? sq) 2 1) m))
@@ -859,7 +962,8 @@
 (def %piece!
   (fn (_ g c v x y pc shade)
     (if (not (%view-of v (lit letters)))
-      (if (null? shade) (%blend! g c x y (Vector ref pc (Vector ref 3 g)) 0 0 %sq %sq)
+      (if (null? shade)
+        (%blend! g c x y (Vector ref pc (if (equal? (%view-of v (lit board)) "diagram") (%printed-of g) (Vector ref 3 g))) 0 0 %sq %sq)
         (%stamp! g c x y (Vector ref pc (Vector ref 3 g)) 0 0 %sq %sq shade))
       (do (def text (List ref (piece-kind pc) %letter-of))
           (def h 40)
@@ -993,6 +1097,22 @@
     (when (< 0 (List ref 4 s))
       (%text! g c (+ x2 (* 15 (List length kinds)) 16) (+ y 6) (Str8 append "+" (io-display-to-str (List ref 4 s))) 10 15 %dim))))
 
+; A side's clock at the end of its strip at Y, where the board ends: K
+; is (TEXT RUNNING? LOW?), or () for none.  It is drawn each frame over
+; the still picture, which it is not part of: it changes every second.
+; Running, it is light on dark ground; under ten seconds, red.
+(def %low (list 214 84 72))
+
+(def %draw-clock!
+  (fn (_ g c y k)
+    (unless (null? k)
+      ((fn (_ text running low)
+         (def w (+ 20 (%text-w g text 13 (lit mono))))
+         (def x (- (+ %bx (* 8 %sq)) w))
+         (%box! g c x (- y 4) w 30 6 (match ((not running) %button) (low %low) (#t %ink)))
+         (%text! g c (+ x 10) (+ y 4) text 13 (lit mono) (match ((if running low #f) %ink) (running %bg) (low %low) (#t %ink))))
+       (first k) (List ref 1 k) (List ref 2 k)))))
+
 ; --- the panel ----------------------------------------------------------------------
 ;
 ; The cards stand where the view says: the suggestions only while they are
@@ -1079,14 +1199,17 @@
       (#t
        (do (%fill! g c 0 0 %width %height %bg)
           ((fn (_ frame)
-             (if (null? frame)
-               (%box! g c (- %bx 6) (- %by 6) (+ 12 (* 8 %sq)) (+ 12 (* 8 %sq)) 8 (list 12 13 16))
+             (match
+               ((null? frame) (%box! g c (- %bx 6) (- %by 6) (+ 12 (* 8 %sq)) (+ 12 (* 8 %sq)) 8 (list 12 13 16)))
+               ((%page? look) (%page! g c view coords frame))
                ; a bevel: a lit edge above and to the left of the frame, and the board set a little into it
-               (do (%box! g c (- %bx 9) (- %by 9) (+ 17 (* 8 %sq)) (+ 17 (* 8 %sq)) 6 (List map (fn (_ v) (%min 255 (+ v 56))) frame))
-                   (%box! g c (- %bx 8) (- %by 8) (+ 16 (* 8 %sq)) (+ 16 (* 8 %sq)) 6 frame)
-                   (%box! g c (- %bx 2) (- %by 2) (+ 4 (* 8 %sq)) (+ 4 (* 8 %sq)) 2 (List map (fn (_ v) (int/ v 2)) frame)))))
+               (#t
+                 (do (%box! g c (- %bx 9) (- %by 9) (+ 17 (* 8 %sq)) (+ 17 (* 8 %sq)) 6 (List map (fn (_ v) (%min 255 (+ v 56))) frame))
+                     (%box! g c (- %bx 8) (- %by 8) (+ 16 (* 8 %sq)) (+ 16 (* 8 %sq)) 6 frame)
+                     (%box! g c (- %bx 2) (- %by 2) (+ 4 (* 8 %sq)) (+ 4 (* 8 %sq)) 2 (List map (fn (_ v) (int/ v 2)) frame))))))
            (List ref 3 (%material look)))
-          (%copy! g c %bx %by (%board g view look coords) 0 0 (* 8 %sq) (* 8 %sq))
+          ; a book names its squares outside the board, on the page
+          (%copy! g c %bx %by (%board g view look (if (%page? look) #f coords)) 0 0 (* 8 %sq) (* 8 %sq))
           (%box! g c %bar-x %by %bar-w (* 8 %sq) 5 (list 40 40 46))
           (%panel! g c %px 14 %pw 70 6 %card)
           (%panel! g c %px 96 %pw 104 6 %card)
@@ -1223,7 +1346,7 @@
         "q    quit"
         ""
         ":fen FEN   :time S   :depth N   :engine CMD"
-        ":save FILE   :white   :black   :both   :new"
+        ":save FILE   :white   :black   :both   :new   :clock M+S"
         ":puzzle [THEME]   :puzzles FILE [THEME] [LOW-HIGH]"
         ":coach   :suggest"
         ""
@@ -1499,13 +1622,13 @@
     (def drop (%drop g v ui))
     (def chrome (%chrome g v ui))
     (def key (list (Vector ref 9 g) (pos-hash-lo p) (pos-hash-hi p) (Vector ref 2 ui) drop (if (null? anim) -1 (first anim))
-                   (List filter (fn (_ e) (not (List includes? (first e) (list (lit pos) (lit share))))) v)))
+                   (List filter (fn (_ e) (not (List includes? (first e) (list (lit pos) (lit share) (lit clocks))))) v)))
     (def c (Vector ref 15 g))
     (unless (equal? key (Vector ref 16 g))
       (do (%copy! g c 0 0 chrome 0 0 %width %height)
           (def strips (%view-of v (lit strips)))
           (%draw-strip! g c 16 (first strips))
-          (%draw-strip! g c (+ %by (* 8 %sq) 14) (List ref 1 strips))
+          (%draw-strip! g c (+ %by (* 8 %sq) 14 (if (%page? (%view-of v (lit board))) %page-foot 0)) (List ref 1 strips))
           (%draw-board! g c v ui drop)
           (%draw-panel! g c v ui)
           ((fn (_ items) (unless (null? items) (%draw-box! g c items))) (%box-items v))
@@ -1537,6 +1660,8 @@
       (do (%copy! g c 0 0 s 0 0 %width %height)
           (Vector set! %whole (Vector ref 16 g) g)))
     (Vector set! %marks () g)
+    ((fn (_ cs) (unless (null? cs) (do (%draw-clock! g c 16 (first cs)) (%draw-clock! g c (+ %by (* 8 %sq) 14) (List ref 1 cs)))))
+     (%view-of v (lit clocks)))
     (def moving (%draw-bar! g c v))
     (%draw-score-bar! g c)
     (if (null? items)

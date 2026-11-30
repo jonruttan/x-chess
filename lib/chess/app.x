@@ -28,7 +28,8 @@
 (import chess/search search-best search-excluding)
 (import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key? tui-draw!
-  tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found!)
+  tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found!
+  tui-tick! tui-fell? tui-think-ms tui-think-times)
 
 (def %esc (fn (_ text) (Str8 append "\x1b" text)))
 
@@ -96,47 +97,57 @@
 
 (def %keep! (fn (_ key) (set! %later (List append %later (list key)))))
 
-; The poll a search makes while it plays: m stops it, q and ctrl-c stop
-; it and leave, a key otherwise waits.
-(def %playing-poll
-  (fn (_ st reader)
-    (fn (_)
-      (if (not (%waiting? reader 0)) #f
-        ((fn (_ key)
-           (match
-             ((null? key) #t)
-             ((if (str? key) (str=? key "m") #f) #t)
-             ((if (str? key) (str=? key "q") (eq? key (lit interrupt))) (do (tui-key! st "q") #t))
-             (#t (do (%keep! key) #f))))
-         (%key reader))))))
+; The clocks read, drawn again when they show something new: whether a
+; flag fell just now, which ends any search.
+(def %ticked?
+  (fn (_ st screen) ((fn (_ t) (when t (%show! st screen)) (eq? t (lit fell))) (tui-tick! st))))
 
-; The poll while analysing: any key ends it, to be acted on.
-(def %analysing-poll (fn (_ reader) (fn (_) (%waiting? reader 0))))
+; The poll a search makes while it plays: m stops it, q and ctrl-c stop
+; it and leave, a fallen flag stops it, a key otherwise waits.
+(def %playing-poll
+  (fn (_ st screen reader)
+    (fn (_)
+      (match
+        ((%ticked? st screen) #t)
+        ((not (%waiting? reader 0)) #f)
+        (#t ((fn (_ key)
+               (match
+                 ((null? key) #t)
+                 ((if (str? key) (str=? key "m") #f) #t)
+                 ((if (str? key) (str=? key "q") (eq? key (lit interrupt))) (do (tui-key! st "q") #t))
+                 (#t (do (%keep! key) #f))))
+             (%key reader)))))))
+
+; The poll while analysing: any key ends it, to be acted on, or a
+; fallen flag.
+(def %analysing-poll
+  (fn (_ st screen reader) (fn (_) (if (%ticked? st screen) #t (%waiting? reader 0)))))
 
 ; The engine thinks in the game, POLL asked between nodes, each report
-; drawn; MS of 0 thinks until stopped.  Its last report, or ().
+; drawn; MS of 0 thinks until stopped.  TIMES are the clocks an outside
+; engine is told, or ().  Its last report, or ().
 (def %think
-  (fn (_ st screen poll ms)
+  (fn (_ st screen poll ms times)
     (def g (tui-game st))
     (def p (game-pos g))
     (tui-thinking-clear! st)
     (%show! st screen)
     (def r (player-think (tui-engine st) g (if (= ms 0) 64 (tui-depth st)) ms poll
-             (fn (_ r) (tui-report! st p r) (%show! st screen))))
+             (fn (_ r) (tui-report! st p r) (%show! st screen)) times))
     (Heap collect)
     r))
 
 (def %engine-move!
   (fn (_ st screen reader)
-    (def r (%think st screen (%playing-poll st reader) (tui-ms st)))
+    (def r (%think st screen (%playing-poll st screen reader) (tui-think-ms st) (tui-think-times st)))
     (match
       ((tui-quit? st) ())
-      ((null? r) (tui-message! st "The engine has no move."))
+      ((null? r) (unless (tui-fell? st) (tui-message! st "The engine has no move.")))
       (#t (tui-engine-played! st (List ref 4 r) r)))))
 
 (def %hint!
   (fn (_ st screen reader)
-    (def r (%think st screen (%playing-poll st reader) (%min 3000 (tui-ms st))))
+    (def r (%think st screen (%playing-poll st screen reader) (%min 3000 (tui-ms st)) ()))
     (unless (null? r) (tui-hint! st (List ref 4 r) r))))
 
 ; The coach's search WANTED (tui-coach-wanted's), any key stopping it to
@@ -163,7 +174,7 @@
 
 (def %assess!
   (fn (_ st screen reader p)
-    (search-best p 64 %assess-ms 0 (%analysing-poll reader) (fn (_ r) (tui-scored! st p r) (%show! st screen)))
+    (search-best p 64 %assess-ms 0 (%analysing-poll st screen reader) (fn (_ r) (tui-scored! st p r) (%show! st screen)))
     (Heap collect)))
 
 ; Each suggestion in turn, from those WANTED (P . MOVES) says are found;
@@ -173,7 +184,7 @@
     (def p (first wanted))
     (def box (Vector of ()))
     (def stopped (Vector of #f))
-    (def poll (fn (_) (if (%waiting? reader 0) (do (Vector set! 0 #t stopped) #t) #f)))
+    (def poll (fn (_) (if (if (%ticked? st screen) #t (%waiting? reader 0)) (do (Vector set! 0 #t stopped) #t) #f)))
     (def round
       (fn (self k except)
         (Vector set! 0 () box)
@@ -199,11 +210,13 @@
 (def %pressed!
   (fn (_ st screen reader) (when (%waiting? reader 0) (%act! st screen reader (%key reader)))))
 
-; The next key, the screen kept the terminal's size while it waits.
+; The next key, the screen kept the terminal's size and the clocks
+; drawn while it waits.
 (def %wait-key
   (fn (self st screen reader)
     (if (%waiting? reader 250) (%key reader)
-      (do ((fn (_ size)
+      (do (%ticked? st screen)
+          ((fn (_ size)
              (unless (if (= (first size) (Screen cols screen)) (= (rest size) (Screen rows screen)) #f)
                (do (Screen resize screen (rest size) (first size))
                    (%show! st screen))))
@@ -232,7 +245,7 @@
         (do (%coach-search! st screen reader (tui-coach-wanted st)) (%pressed! st screen reader) (self st screen reader)))
       ((tui-engine-to-move? st) (do (%engine-move! st screen reader) (self st screen reader)))
       ((tui-analysing? st)
-        (do (%think st screen (%analysing-poll reader) 0)
+        (do (%think st screen (%analysing-poll st screen reader) 0 ())
             (%act! st screen reader (%wait-key st screen reader))
             (self st screen reader)))
       (#t (do (%idle! st screen reader) (self st screen reader))))))
