@@ -41,7 +41,7 @@
 (import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
   tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found! tui-view tui-sel
-  tui-cues-take! tui-sound tui-music tui-tick! tui-fell? tui-think-ms tui-think-times tui-pace)
+  tui-cues-take! tui-sound tui-music tui-music-volume tui-tick! tui-fell? tui-think-ms tui-think-times tui-pace)
 (import chess/gui gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-scale)
 (import chess/sound sound-make sound-play! sound-close!)
 (import chess/music music-make music-pump! music-close!)
@@ -247,7 +247,7 @@
     (def gap (- now (%get w %pumped)))
     (when (< 250 gap) (%note! w (Str8 append "input waited " (io-display-to-str gap) " ms during " (%get w %doing))))
     (%put! w %pumped now)
-    (unless (null? (%get w %music)) (music-pump! (%get w %music) (tui-music (%get w %st))))
+    (unless (null? (%get w %music)) (music-pump! (%get w %music) (tui-music-volume (%get w %st))))
     (%pump-all! w)
     ; the clocks drawn again when they show something new
     ((fn (_ t) (when t (%changed! w)) (when (eq? t (lit fell)) (%put! w %flagged #t))) (tui-tick! (%get w %st)))))
@@ -304,7 +304,7 @@
           (%put! w %sound (sound-make (%get w %front) (tui-sound st)))
           (%put! w %loud (tui-sound st))))
     ; the music started at the first frame and stopped when turned off
-    (def off (eq? (tui-music st) (lit off)))
+    (def off (not (tui-music st)))
     (match
       ((if off (not (null? (%get w %music))) #f) (do (music-close! (%get w %music)) (%put! w %music ())))
       ((if off #f (null? (%get w %music))) (%put! w %music (music-make (%get w %front)))))

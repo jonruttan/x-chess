@@ -35,7 +35,7 @@
 (import chess/window window-run)
 (import x/sys/sdl)
 (import x/sys/web)
-(import chess/tui tui-theme tui-theme-names)
+(import chess/tui tui-theme tui-theme-names tui-volume?)
 (import chess/clock clock-control)
 (import chess/puzzle puzzle-set puzzle-list-source puzzle-file-lines puzzle-filter puzzle-range puzzle-library)
 (import x/sys/date)
@@ -63,7 +63,7 @@
   (Str8 join "\n"
     (list "usage: x -l chess -- [--white|--black|--both] [--fen FEN] [--time SECONDS] [--depth N] [--think] [--engine CMD] [--line] [--letters] [--coach]"
           "                         [--board wood|marble|slate|green|blue|grey|diagram|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]"
-          "                         [--sound off|soft|full] [--music off|soft|full] [--clock M+S|off]"
+          "                         [--sound off|soft|full] [--music off|on] [--music-volume PERCENT] [--clock M+S|off]"
           "       x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]"
           "       x -l chess -- --uci"
           "       x -l chess -- --perft N [--fen FEN]"
@@ -78,7 +78,8 @@
           "--sound how loud the window's sounds are, full unless asked."
           "--clock plays on a chess clock, M minutes each and S seconds added a move (5+3), the engine"
           "thinking by it; off plays without one, the engine thinking --time a move."
-          "--music how loud the window's music is, soft unless asked: Bach, Satie and Chopin, a piece after another."
+          "--music on plays music in the window, off unless asked: Bach, Satie and Chopin, a piece after another;"
+          "--music-volume how loud, 0 to 100, 30 unless asked."
           "--board draws the board in a look: wood (the terminal's default), marble, slate, green (the window's), blue, grey, diagram (a book's), or ascii,"
           "letters and no colour."
           "--puzzle sets the board's puzzles from the 2,342 x-chess ships, cut from the lichess"
@@ -151,11 +152,20 @@
         (if (if (null? value) #t (null? (tui-theme value)))
           (list (pair (lit error) (Str8 append "--board takes one of " (Str8 join ", " (tui-theme-names)))))
           (self (List drop 2 args) (pair (pair (lit board) value) opts))))
-      ((if (str=? a "--sound") #t (str=? a "--music"))
+      ((str=? a "--sound")
         ((fn (_ s)
-           (if (null? s) (list (pair (lit error) (Str8 append a " takes off, soft or full")))
-             (self (List drop 2 args) (pair (pair (if (str=? a "--sound") (lit sound) (lit music)) s) opts))))
+           (if (null? s) (list (pair (lit error) "--sound takes off, soft or full"))
+             (self (List drop 2 args) (pair (pair (lit sound) s) opts))))
          (match ((null? value) ()) ((str=? value "off") (lit off)) ((str=? value "soft") (lit soft)) ((str=? value "full") (lit full)) (#t ()))))
+      ((str=? a "--music")
+        (match ((if (null? value) #f (str=? value "on")) (self (List drop 2 args) (pair (pair (lit music) #t) opts)))
+               ((if (null? value) #f (str=? value "off")) (self (List drop 2 args) (pair (pair (lit music) #f) opts)))
+               (#t (list (pair (lit error) "--music takes on or off")))))
+      ((str=? a "--music-volume")
+        ((fn (_ n)
+           (if (tui-volume? n) (self (List drop 2 args) (pair (pair (lit music-volume) n) opts))
+             (list (pair (lit error) "--music-volume takes a percent, 0 to 100"))))
+         (if (null? value) () (parse-int value))))
       ((str=? a "--clock")
         (if (if (null? value) #f (if (str=? value "off") #t (not (null? (clock-control value)))))
           (self (List drop 2 args) (pair (pair (lit clock) (if (str=? value "off") #f value)) opts))
@@ -252,7 +262,8 @@
       (if (null? (%opt opts (lit letters))) () (list (pair (lit letters) #t)))
       (if (null? (%opt opts (lit board))) () (list (pair (lit board) (%opt opts (lit board)))))
       (if (null? (%opt opts (lit coach))) () (list (pair (lit coach) #t)))
-      (if (null? (Assoc find (lit clock) opts)) () (list (pair (lit clock) (%opt opts (lit clock))))))))
+      ; these as given, the last of each first, as Assoc find takes them
+      (List filter (fn (_ o) (List includes? (first o) (list (lit clock) (lit sound) (lit music) (lit music-volume)))) opts))))
 
 ; The puzzles OPTS ask for, those of --theme and --rating: the lines of
 ; --puzzles FILE that hold them, else the library's, else (--puzzle
