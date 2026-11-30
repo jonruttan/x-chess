@@ -302,12 +302,13 @@
       (+ now (int/ (* 3000 %rate) 1000))
       (frame (first left)))))
 
-; The music kept ahead of the speaker, at LOUD, soft or full: blocks
-; rendered and queued until it is a few tenths of a second ahead.
+; The music kept ahead of the speaker at VOLUME, the mixer's gain in
+; percent: blocks rendered and queued until it is a few tenths of a
+; second ahead.
 (def music-pump!
-  (fn (_ v loud)
+  (fn (_ v volume)
     (unless (null? v)
-      (do (Mixer gain! (Vector ref 2 v) (if (eq? loud (lit soft)) 30 70))
+      (do (Mixer gain! (Vector ref 2 v) volume)
           (%fill! v (%tidier))))))
 
 (def %fill!

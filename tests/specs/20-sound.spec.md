@@ -91,3 +91,21 @@ Playing them needs a window and is not run here.
 (sound soft)
 ('soft 'off)'full
 ```
+
+### a sound turned off stays off at the next start
+
+The settings file reads `off` as `#f`; the sound takes it as off.
+
+```chess
+(def path (spec-scratch "/tmp/x-chess-settings-"))
+(def st (tui-make (list (pair (lit settings) path))))
+(spec-keys! st (list "," "h" (lit escape)))
+(display (File read-all path))
+(write (tui-sound (tui-make (list (pair (lit settings) path)))))
+(File unlink path)
+```
+---
+```output
+(sound off)
+'off
+```

@@ -1,7 +1,7 @@
 # The game's music
 
 chess/music's reader of Standard MIDI Files, the notes of the three
-pieces x-chess ships, and how loud the settings say. Playing them needs
+pieces x-chess ships, and the settings that turn it on and say how loud. Playing them needs
 a window and is not run here.
 
 ## the scores
@@ -53,9 +53,9 @@ a window and is not run here.
 43
 ```
 
-## loudness
+## on, off and how loud
 
-### soft unless asked; k in the settings steps it, its pills set it
+### off unless asked; k in the settings turns it on and off
 
 ```chess
 (def st (tui-make ()))
@@ -64,42 +64,80 @@ a window and is not run here.
 (tui-key! st "k")
 (def b (tui-music st))
 (tui-key! st "k")
-(def c (tui-music st))
-(tui-key! st (list (lit music) (lit off)))
-(write (list a b c (tui-music st) (tui-music (tui-make (list (pair (lit music) (lit full))))) (tui-sound st)))
+(write (list a b (tui-music st) (tui-music (tui-make (list (pair (lit music) #t))))))
 ```
 ---
 ```output
-('soft 'full 'off 'off 'full 'full)
+(#f #t #f #t)
 ```
 
-### --music takes off, soft or full
+### 30 unless asked; - and + (or =) step it by ten, held to 0 and 100
 
 ```chess
-(write (list (chess-options (list "--music" "full") ())
-             (chess-options (list "--music" "loud") ())
-             (chess-options (list "--music") ())))
+(def st (tui-make ()))
+(def a (tui-music-volume st))
+(tui-key! st ",")
+(tui-key! st "+")
+(def b (tui-music-volume st))
+(spec-keys! st (list "-" "-" "-" "-" "-"))
+(def c (tui-music-volume st))
+(spec-keys! st (list "=" "=" "=" "=" "=" "=" "=" "=" "=" "=" "="))
+(write (list a b c (tui-music-volume st) (tui-music-volume (tui-make (list (pair (lit music-volume) 55))))))
 ```
 ---
 ```output
-((('music . 'full)) (('error . "--music takes off, soft or full")) (('error . "--music takes off, soft or full")))
+(30 40 0 100 55)
 ```
 
-### how loud is kept between runs, a stored loudness that will not do the default
+### the settings row: k's toggle, the volume with its two pills
+
+```chess
+(def st (tui-make ()))
+(tui-key! st ",")
+(def rows (fn (_) (List map (fn (_ i) (list (List ref 1 i) (List ref 3 i)))
+                    (List filter (fn (_ i) (List includes? (List ref 1 i) (list "Music" "Music volume 30%" "Music volume 20%")))
+                      (rest (Assoc find (lit choice) (tui-view st)))))))
+(write (rows))
+(spec-keys! st (list "k" "-"))
+(write (rows))
+```
+---
+```output
+(("Music" (("off" "k" #f))) ("Music volume 30%" (("-" "-" #f) ("+" "+" #f))))(("Music" (("on" "k" #t))) ("Music volume 20%" (("-" "-" #f) ("+" "+" #f))))
+```
+
+### --music takes on or off, --music-volume a percent
+
+```chess
+(write (list (chess-options (list "--music" "on") ())
+             (chess-options (list "--music" "soft") ())
+             (chess-options (list "--music-volume" "70") ())
+             (chess-options (list "--music-volume" "101") ())))
+```
+---
+```output
+((('music . #t)) (('error . "--music takes on or off")) (('music-volume . 70)) (('error . "--music-volume takes a percent, 0 to 100")))
+```
+
+### on and the volume kept between runs, an old or bad value the default
 
 ```chess
 (def path (spec-scratch "/tmp/x-chess-settings-"))
 (def st (tui-make (list (pair (lit settings) path))))
-(spec-keys! st (list "," "k" (lit escape)))
+(spec-keys! st (list "," "k" "+" (lit escape)))
 (display (File read-all path))
-(write (list (tui-music (tui-make (list (pair (lit settings) path))))
-             (tui-music (tui-make (list (pair (lit settings) path) (pair (lit music) (lit off)))))))
-(File write-all path "(music loud)")
-(write (tui-music (tui-make (list (pair (lit settings) path)))))
+(def on (tui-make (list (pair (lit settings) path))))
+(def kept (list (tui-music on) (tui-music-volume on)))
+(spec-keys! on (list "," "k" (lit escape)))
+(write (List append kept (list (tui-music (tui-make (list (pair (lit settings) path)))))))
+(File write-all path "(music soft) (music-volume 300)")
+(def old (tui-make (list (pair (lit settings) path))))
+(write (list (tui-music old) (tui-music-volume old)))
 (File unlink path)
 ```
 ---
 ```output
-(music full)
-('full 'off)'soft
+(music on)
+(music-volume 40)
+(#t 40 #f)(#f 30)
 ```

@@ -26,7 +26,7 @@
 (import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key? tui-draw!
   tui-puzzles! tui-puzzle-lines! tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found!
-  tui-view tui-sel tui-cues-take! tui-sound tui-music tui-tick! tui-fell? tui-think-ms tui-think-times tui-pace)
+  tui-view tui-sel tui-cues-take! tui-sound tui-music tui-music-volume tui-tick! tui-fell? tui-think-ms tui-think-times tui-pace)
 (import chess/puzzle puzzle-make puzzle-fen puzzle-solution puzzle-title puzzle-ask puzzle-idea puzzle-rating puzzle-id
   puzzle-length puzzle-set puzzle-from-csv puzzle-judge puzzle-list-source puzzle-file-source
   puzzle-themes puzzle-mate-in puzzle-has? puzzle-filter puzzle-range puzzle-library puzzle-in? puzzle-lines puzzle-counts puzzle-count
@@ -70,7 +70,7 @@
   match-run tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key? tui-draw!
   tui-puzzles! tui-puzzle-lines! tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found!
-  tui-view tui-sel tui-cues-take! tui-sound tui-music tui-tick! tui-fell? tui-think-ms tui-think-times tui-pace sound-voices sound-render sound-make sound-play! sound-close! music-notes music-make music-pump! music-close! music-blocks gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-square gui-scale window-run
+  tui-view tui-sel tui-cues-take! tui-sound tui-music tui-music-volume tui-tick! tui-fell? tui-think-ms tui-think-times tui-pace sound-voices sound-render sound-make sound-play! sound-close! music-notes music-make music-pump! music-close! music-blocks gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-square gui-scale window-run
   puzzle-make puzzle-fen puzzle-solution puzzle-title puzzle-ask puzzle-idea puzzle-rating puzzle-id
   puzzle-length puzzle-set puzzle-from-csv puzzle-judge puzzle-list-source puzzle-file-source
   puzzle-themes puzzle-mate-in puzzle-has? puzzle-filter puzzle-range puzzle-library puzzle-in? puzzle-lines puzzle-counts puzzle-count
