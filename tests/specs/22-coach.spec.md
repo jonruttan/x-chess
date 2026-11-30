@@ -25,7 +25,7 @@ so what they find is the same every run.
 ```
 ---
 ```output
-("it wins a rook" "it checks" "A check wins a rook." "it mates in 2" "a pawn" "the exchange" "a piece" "a rook" "a queen" "" "The knight on b5")
+("it forks the king and the rook" "it forks the king and the rook" "Look for a fork." "it mates in 2" "a pawn" "the exchange" "a piece" "a rook" "a queen" "" "The knight on b5")
 ```
 
 ### the verdict by what a move lost
@@ -82,7 +82,7 @@ so what they find is the same every run.
 ---
 ```output
 "judging"
-("Blunder" ("Ba6 loses 3.30." "Nxa6 answers it: it wins a piece." "Nf3 was better."))
+("Blunder" ("C20 King's Pawn Game" "Out of the book with 2.Ba6." "Ba6 loses 3.30." "Nxa6 answers it: it wins a piece." "Nf3 was better."))
 (("b8" "a6" 'answer))
 #t
 ```
@@ -160,7 +160,7 @@ so what they find is the same every run.
 ```
 ---
 ```output
-(#t #f ("Hint: A check wins a rook.  i again for more." -1) ("Hint: The knight on b5.  i again for more." "b5") "Hint: Nc7+" (("b5" "c7" 'hint)))
+(#t #f ("Hint: Look for a fork.  i again for more." -1) ("Hint: The knight on b5.  i again for more." "b5") "Hint: Nc7+" (("b5" "c7" 'hint)))
 ```
 
 ### in a puzzle: the theme first, then the piece and the square, and the prompt keeps the theme back

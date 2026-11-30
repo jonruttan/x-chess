@@ -1,0 +1,79 @@
+; openings-notes.xon -- a note on each of the main opening families, shown
+; by the coach under the opening's name for the few moves after a game
+; first comes to it.  A form each: (FAMILY LINE...), FAMILY the part of
+; the opening's name before its colon; a family that ends Accepted or
+; Declined is found under the name without it.  Lines are kept to 56
+; characters, so a card shows them unwrapped.
+
+("Italian Game" "One of the oldest openings, analysed by Polerio and"
+  "Greco around 1600. The bishop eyes f7.")
+("Ruy Lopez" "Named for Ruy Lopez de Segura, a Spanish priest who"
+  "wrote of it in 1561. Also called the Spanish Game.")
+("Sicilian Defense" "Black meets 1.e4 from the side. Polerio wrote of it"
+  "in the 1590s; it is now the most played reply to 1.e4.")
+("French Defense" "Named for a correspondence match of 1834, London"
+  "against Paris, in which the Paris side played it.")
+("Caro-Kann Defense" "Named for Horatio Caro and Marcus Kann, who"
+  "analysed it in the 1880s. Solid: c6, then d5.")
+("Queen's Gambit" "Known since about 1500. White offers the c-pawn to"
+  "draw Black's d-pawn from the centre.")
+("King's Gambit" "The romantic opening of the 1800s: White gives the"
+  "f-pawn for a quick attack.")
+("King's Indian Defense" "Black lets White build a centre, then strikes at"
+  "it. A weapon of Fischer and Kasparov.")
+("Nimzo-Indian Defense" "Named for Aron Nimzowitsch, who played it in the"
+  "1910s and 20s: the bishop pins the knight on c3.")
+("English Opening" "1.c4, named for Howard Staunton, the English master"
+  "who played it against Saint-Amant in 1843.")
+("Slav Defense" "Black holds d5 with c6 and keeps the light bishop"
+  "free to come out.")
+("Semi-Slav Defense" "A Slav and a Queen's Gambit Declined at once: c6 and"
+  "e6. Rich, and among the most analysed of openings.")
+("Dutch Defense" "1...f5, recommended by Elias Stein, a Dutch writer,"
+  "in 1789.")
+("Benoni Defense" "Benoni is Hebrew for 'son of my sorrow', from the"
+  "title of Aaron Reinganum's book of 1825.")
+("Grünfeld Defense" "Ernst Grünfeld brought it out at Vienna in 1922:"
+  "Black gives White the centre, then attacks it.")
+("Queen's Indian Defense" "A hypermodern answer to 1.d4: the bishop on b7"
+  "watches e4 from afar.")
+("Alekhine Defense" "Alexander Alekhine brought it out in 1921: the"
+  "knight invites White's pawns forward as targets.")
+("Scotch Game" "Named for a correspondence match, Edinburgh against"
+  "London, from 1824. Kasparov revived it in the 1990s.")
+("Petrov's Defense" "Named for Alexander Petrov, the first great Russian"
+  "master, who analysed it. Also the Russian Game.")
+("Four Knights Game" "All four knights out at once: solid, symmetrical,"
+  "and a favourite of the 1800s.")
+("Scandinavian Defense" "1...d5 at once. It is in Lucena's book of 1497, and"
+  "was named for Scandinavian players of the 1800s.")
+("Philidor Defense" "Named for Francois-Andre Philidor, who recommended"
+  "it in his book of 1749.")
+("Réti Opening" "Richard Réti's hypermodern 1.Nf3 and 2.c4: with it"
+  "he beat Capablanca at New York in 1924.")
+("Catalan Opening" "Named for a tournament in Barcelona, Catalonia, in"
+  "1929, where Tartakower played it.")
+("Pirc Defense" "Named for Vasja Pirc, the Slovenian master. Black"
+  "lets White have the centre and fights it from afar.")
+("Modern Defense" "1...g6: Black's bishop comes out first, and White"
+  "is let have the centre. Close kin of the Pirc.")
+("Vienna Game" "Named for the Vienna players who analysed it in the"
+  "1800s: 2.Nc3, often with f4 to come.")
+("Bishop's Opening" "2.Bc4, among the oldest openings, and one Philidor"
+  "favoured in the 1700s.")
+("Bird Opening" "1.f4, named for Henry Bird, the English master who"
+  "played it for decades in the 1800s.")
+("Tarrasch Defense" "Siegbert Tarrasch held that its isolated pawn was"
+  "worth the free play it gives.")
+("Bogo-Indian Defense" "Named for Efim Bogoljubov, who twice played"
+  "Alekhine for the world title.")
+("Ponziani Opening" "Named for Domenico Ponziani, an Italian priest who"
+  "wrote of it in 1769.")
+("Zukertort Opening" "1.Nf3, named for Johannes Zukertort, who played"
+  "Steinitz for the first world title in 1886.")
+("Polish Opening" "1.b4, also the Orangutan: Tartakower named it for"
+  "an orangutan he saw at the Bronx Zoo in 1924.")
+("Trompowsky Attack" "2.Bg5 at once, named for Octavio Trompowsky, a"
+  "Brazilian master of the 1930s and 40s.")
+("Benko Gambit" "Pal Benko's gambit of the 1960s and 70s: a pawn"
+  "given for lasting pressure on the queenside.")

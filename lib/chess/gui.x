@@ -1005,12 +1005,20 @@
     (def s (if (%view-of v (lit suggesting)) top -1))
     (def c-top (if (< -1 s) (+ s 124) top))
     (def co (if (null? (%view-of v (lit coach))) -1 c-top))
-    (def e-top (if (< -1 co) (+ co 104) c-top))
+    (def e-top (if (< -1 co) (+ co (%coach-height v) 12) c-top))
     (def e (if (if (null? (%view-of v (lit thinking))) (str=? (%view-of v (lit stats)) "") #f) -1 e-top))
     (list s e (if (< -1 e) (+ e 122) e-top) co)))
 
 (def %card-titles (list "SUGGESTED" "ENGINE" "MOVES" "COACH"))
 (def %card-heights (list 112 110 0 92))
+
+; The coach's card shows up to %coach-shown lines, and is as high as the
+; lines it has, one at least.
+(def %coach-shown 7)
+(def %coach-height
+  (fn (_ v)
+    ((fn (_ card) (+ 38 (* 18 (%max 1 (%min %coach-shown (if (null? card) 0 (List length (List ref 1 card))))))))
+     (%view-of v (lit coach)))))
 
 ; The key of what is under the pointer, when it is a button's or a step
 ; button's in the panel, or "": none with a box shown.
@@ -1037,7 +1045,7 @@
     (def look (%view-of v (lit board)))
     (def coords (%view-of v (lit coords)))
     (def face (list view look coords))
-    (def key (list face cards hover (%view-of v (lit suggesting)) back ahead m-label))
+    (def key (list face cards (%coach-height v) hover (%view-of v (lit suggesting)) back ahead m-label))
     (def c (Vector ref 8 g))
     (def button!
       (fn (_ x y w h label on hot live)
@@ -1088,7 +1096,7 @@
             (fn (_ i)
               ((fn (_ y)
                  (when (< -1 y)
-                   (do (%panel! g c %px y %pw (if (= i 2) (- %buttons-y y 12) (List ref i %card-heights)) 6 %card)
+                   (do (%panel! g c %px y %pw (match ((= i 2) (- %buttons-y y 12)) ((= i 3) (%coach-height v)) (#t (List ref i %card-heights))) 6 %card)
                        (%text! g c (+ %px 16) (+ y 14) (List ref i %card-titles) 10 17 %dim))))
                (List ref i cards)))
             (List range 0 4))
@@ -1148,7 +1156,7 @@
           (%note! g c cy "COACH" (first card))
           (List for-each
             (fn (_ i) (%text! g c (+ %px 16) (+ cy 36 (* i 18)) (%clip g (List ref i (List ref 1 card)) 9 14 inner) 9 14 (if (= i 0) %ink %dim)))
-            (List range 0 (%min 3 (List length (List ref 1 card)))))))
+            (List range 0 (%min %coach-shown (List length (List ref 1 card)))))))
     ; the engine's thinking
     (def ey (List ref 1 cards))
     (when (< -1 ey)

@@ -34,7 +34,10 @@
 (import chess/record record-path record-load record-add! record-solved? record-played? record-best record-unsolved record-score)
 (import chess/settings settings-path settings-load settings-store!)
 (import chess/coach coach-inaccuracy coach-mistake coach-blunder coach-kind-name coach-piece-text coach-line-gain
-  coach-gain-text coach-does coach-verdict coach-verdict-text coach-judge coach-passed coach-threat coach-idea)
+  coach-gain-text coach-does coach-verdict coach-verdict-text coach-judge coach-passed coach-threat coach-idea
+  coach-terms coach-meaning coach-line-terms coach-judge-terms coach-threat-terms)
+(import chess/openings openings-key openings-path openings-notes-path openings-load openings-notes-load openings-family
+  openings-of openings-note)
 (import chess/daily daily-url daily-path daily-fetch daily-from-text daily-get)
 (import chess/app app-run)
 (import chess/gui gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-square gui-scale)
@@ -74,6 +77,8 @@
   settings-path settings-load settings-store!
   coach-inaccuracy coach-mistake coach-blunder coach-kind-name coach-piece-text coach-line-gain
   coach-gain-text coach-does coach-verdict coach-verdict-text coach-judge coach-passed coach-threat coach-idea
+  coach-terms coach-meaning coach-line-terms coach-judge-terms coach-threat-terms
+  openings-key openings-path openings-notes-path openings-load openings-notes-load openings-family openings-of openings-note
   daily-url daily-path daily-fetch daily-from-text daily-get
   app-run
   show-board chess-version uci-run uci-think-ms play-run chess-main chess-options
