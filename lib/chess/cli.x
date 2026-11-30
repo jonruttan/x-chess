@@ -62,7 +62,7 @@
 (def %usage
   (Str8 join "\n"
     (list "usage: x -l chess -- [--white|--black|--both] [--fen FEN] [--time SECONDS] [--depth N] [--think] [--engine CMD] [--line] [--letters] [--coach]"
-          "                         [--board wood|marble|slate|green|blue|grey|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]"
+          "                         [--board wood|marble|slate|green|blue|grey|diagram|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]"
           "                         [--sound off|soft|full] [--music off|soft|full] [--clock M+S|off]"
           "       x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]"
           "       x -l chess -- --uci"
@@ -79,7 +79,7 @@
           "--clock plays on a chess clock, M minutes each and S seconds added a move (5+3), the engine"
           "thinking by it; off plays without one, the engine thinking --time a move."
           "--music how loud the window's music is, soft unless asked: Bach, Satie and Chopin, a piece after another."
-          "--board draws the board in a look: wood (the terminal's default), marble, slate, green (the window's), blue, grey, or ascii,"
+          "--board draws the board in a look: wood (the terminal's default), marble, slate, green (the window's), blue, grey, diagram (a book's), or ascii,"
           "letters and no colour."
           "--puzzle sets the board's puzzles from the 2,342 x-chess ships, cut from the lichess"
           "puzzle database, easiest first; --puzzles FILE those of a CSV of that database."

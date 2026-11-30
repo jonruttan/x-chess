@@ -7,7 +7,7 @@ loaded as a lang: a game against the engine at the terminal, and the
 Universal Chess Interface for chess GUIs and other engines.
 
     x -l chess -- [--white|--black|--both] [--fen FEN] [--time SECONDS] [--depth N] [--think] [--engine CMD] [--line] [--letters] [--coach]
-                  [--board wood|marble|slate|green|blue|grey|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]
+                  [--board wood|marble|slate|green|blue|grey|diagram|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]
                   [--sound off|soft|full] [--music off|soft|full] [--clock M+S|off]
     x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]
     x -l chess -- --uci
@@ -31,8 +31,8 @@ engine's thinking, each depth's score and line as it finishes, and the
 moves, the last one marked.  The last move's squares are yellowed, a king in check is red.
 
 The board comes in themes, `--board NAME` or `:board NAME` (`:board`
-alone steps to the next): wood, the default, marble, slate, green, blue
-and grey draw each side's pieces solid in its own colour, white's white and black's
+alone steps to the next): wood, the default, marble, slate, green, blue,
+grey and diagram draw each side's pieces solid in its own colour, white's white and black's
 black, on squares of those colours; ascii draws the pieces as letters,
 white's in upper case, with no colour, the dark squares dotted, the
 last move's squares dashed and the others marked in reverse video.
@@ -166,7 +166,10 @@ The window's board is green unless `--board` or a stored setting asks
 for another look, and the board box changes it.  Wood, marble and slate are drawn as the
 materials: wood with its grain, marble with a vein to a square, slate
 with a finer light, each lit unevenly, with seams between the squares
-and a bevelled frame.  Green, blue and grey are plain colour.
+and a bevelled frame.  Green, blue and grey are plain colour.  Diagram
+is a printed book's: white squares, the dark ones hatched, a thin white
+gap between a piece and the hatching, and one heavy black rule round the
+board; a terminal shows its dark squares a pale grey.
 
 The window and the tab are heard as well, the sounds made by x's own
 synthesizer: a piece set down, a capture, a castle, a check, a move
@@ -447,3 +450,9 @@ The MIDI files in `lib/chess/music/` are not under MIT-0: the Satie is
 in the public domain, and the Bach and the Chopin are under Creative
 Commons Attribution-ShareAlike 3.0. [CREDITS](lib/chess/music/CREDITS.md)
 names their maintainers, sources and licences.
+
+The SVG drawings in `lib/chess/pieces/merida/`, the diagram board's
+pieces, are Armando Hernandez Marroquin's Merida set under the GNU GPL,
+version 2 or later, not MIT-0; their [CREDITS](lib/chess/pieces/merida/CREDITS.md)
+names the source and [COPYING](lib/chess/pieces/merida/COPYING) is the
+licence.
