@@ -41,7 +41,9 @@
   record-score)
 (import chess/daily daily-path daily-fetch daily-get)
 (import chess/settings settings-path settings-load settings-store!)
-(import chess/coach coach-judge coach-verdict-text coach-passed coach-threat coach-idea coach-piece-text)
+(import chess/coach coach-judge coach-verdict-text coach-passed coach-threat coach-idea coach-piece-text
+  coach-meaning coach-judge-terms coach-threat-terms)
+(import chess/openings openings-path openings-notes-path openings-load openings-notes-load openings-family openings-of openings-note)
 (import chess/clock clock-control clock-control-text clock-make clock-base clock-increment clock-running clock-left
   clock-start! clock-stop! clock-moved! clock-undo! clock-fallen? clock-text clock-low? clock-budget clock-togo)
 
@@ -101,15 +103,19 @@
 (def %slide 53)       ; how a move slides in a window: one of %slides
 (def %music 54)       ; whether the window plays its music
 (def %judge 55)       ; your move being judged: see %judge-next, or ()
-(def %verdict 56)     ; the coach on your last move: (VERDICT LINES ARROWS), or ()
-(def %threat 57)      ; (FEN . THREAT), THREAT as coach-threat answers it, for the position it was looked for in
+(def %verdict 56)     ; the coach on your last move: (VERDICT LINES ARROWS MEANINGS), or ()
+(def %threat 57)      ; (FEN . THREAT), THREAT as coach-threat answers it with MEANINGS after, for the position it was looked for in
 (def %spotted 58)     ; the square the hint ladder marks, or -1, set as it is drawn
 (def %control 59)     ; the time control games are played at, (BASE . INC), or #f for none
 (def %timer 60)       ; the game's clock, as chess/clock makes it, or ()
 (def %fell 61)        ; the game lost or drawn on time, (RESULT . REASON), or ()
 (def %ticked 62)      ; (AT . TEXT): when the clocks were last read and what they showed
 (def %volume 63)      ; how loud the music plays: the mixer's gain, a percent, one of %volumes
-(def %slots 64)
+(def %openings 64)    ; the opening table, read at first need: unread, () when it cannot be, or a Dict
+(def %notes 65)       ; the notes on the openings, read as the table is: unread or an alist
+(def %opening 66)     ; (KEY . OPENING), the game's opening as openings-of answers it, for the game KEY names
+(def %said 67)        ; the terms whose meanings were said this game
+(def %slots 68)
 
 (def %get (fn (_ st i) (Vector ref i st)))
 (def %max (fn (_ a b) (if (< a b) b a)))
@@ -187,6 +193,8 @@
     (%put! st %hint 0)
     (%put! st %marked 0)
     (%put! st %spotted -1)
+    (%put! st %openings (lit unread))
+    (%put! st %notes (lit unread))
     (%put! st %suggest (pick (lit suggest) #f))
     (%put! st %coach (pick (lit coach) #f))
     (%put! st %choose #f)
@@ -642,7 +650,18 @@
           (%put! st %judge ())
           (%put! st %verdict
             (list (first v) (List ref 1 v)
-              (List map (fn (_ a) (List append a (list (if (eq? (List ref 2 a) (lit answer)) after (pos-fen p))))) (List ref 2 v))))))))
+              (List map (fn (_ a) (List append a (list (if (eq? (List ref 2 a) (lit answer)) after (pos-fen p))))) (List ref 2 v))
+              (%meanings! st (coach-judge-terms p m (first rows) (if (= (List ref 1 (first rows)) m) () (List ref 3 j))
+                               (not (eq? (first v) (lit good)))))))))))
+
+; The meanings of TERMS not yet said this game, as lines, the terms said
+; from now on.
+(def %meanings!
+  (fn (_ st terms)
+    (def new (List reject (fn (_ t) (not (null? (List find (fn (_ s) (eq? s t)) (%get st %said))))) terms))
+    (def once (List fold (fn (_ acc t) (if (null? (List find (fn (_ s) (eq? s t)) acc)) (List append acc (list t)) acc)) () new))
+    (%put! st %said (List append (%get st %said) once))
+    (List map coach-meaning once)))
 
 ; The search the coach wants now, or (): (KIND P EXCEPT DEPTH MS), to be
 ; made as search-excluding makes it, P searched with the moves of
@@ -680,7 +699,10 @@
       ((eq? kind (lit threat))
         ((fn (_ g)
            (def rows (%rows-of st g))
-           (%put! st %threat (pair (pos-fen g) (if (if (null? r) #t (null? rows)) () (coach-threat p r (first (first rows)))))))
+           (%put! st %threat
+             (pair (pos-fen g)
+               ((fn (_ t) (if (null? t) () (List append t (list (%meanings! st (coach-threat-terms p r))))))
+                (if (if (null? r) #t (null? rows)) () (coach-threat p r (first (first rows))))))))
          (game-pos (%get st %game))))
       ((null? j) ())
       ((null? row) (%put! st %judge ()))
@@ -699,7 +721,41 @@
       (list (match ((not (null? (%get st %judge))) "judging")
                    ((not (null? v)) (coach-verdict-text (first v)))
                    (#t ""))
-            (List append (if (null? v) () (List ref 1 v)) (if (null? t) () (list (first t))))))))
+            (List append (%opening-lines st)
+              (if (null? v) () (List append (List ref 1 v) (List ref 3 v)))
+              (if (null? t) () (pair (first t) (List ref 2 t))))))))
+
+; What is read at first need into slot I by READ of PATH: () when there
+; is none to read.
+(def %read-once!
+  (fn (_ st i read path)
+    (when (eq? (%get st i) (lit unread)) (%put! st i (read path)))
+    (%get st i)))
+
+; The game's opening, as openings-of answers it, or ().
+(def %opening-of
+  (fn (_ st)
+    (def g (%get st %game))
+    (def table (%read-once! st %openings openings-load (openings-path)))
+    (def key (Str8 append (game-start g) "|" (io-display-to-str (List length (game-moves g))) "|" (pos-fen (game-pos g))))
+    (def c (%get st %opening))
+    (match ((null? table) ())
+           ((if (null? c) #f (str=? (first c) key)) (rest c))
+           (#t ((fn (_ o) (%put! st %opening (pair key o)) o) (openings-of table (game-start g) (game-moves g)))))))
+
+; The coach's lines on the opening: its name, then the move the game
+; left the book with, or the note on its family for the few moves after
+; the game first came to it.
+(def %opening-lines
+  (fn (_ st)
+    (def o (%opening-of st))
+    (if (null? o) ()
+      (do (def ply (List length (game-moves (%get st %game))))
+          (def notes (%read-once! st %notes openings-notes-load (openings-notes-path)))
+          (pair (Str8 append (first o) " " (List ref 1 o))
+            (match ((not (str=? (List ref 4 o) "")) (list (Str8 append "Out of the book with " (List ref 4 o) ".")))
+                   ((< (- ply (List ref 3 o)) 4) (openings-note notes (openings-family (List ref 1 o))))
+                   (#t ())))))))
 
 ; The threat in the position shown, when it is the game's and yours to
 ; move: (LINE ARROWS), or ().
@@ -1407,7 +1463,7 @@
   (fn (_ st fen)
     (%put! st %game (game-new fen))
     (%put! st %sel -1) (%put! st %review -1) (%put! st %hint 0) (%put! st %promo ())
-    (%put! st %eval ()) (%put! st %puzzle ()) (%coach-clear! st)
+    (%put! st %eval ()) (%put! st %puzzle ()) (%coach-clear! st) (%put! st %said ())
     ; a new game opens with no move marked: suggestions are asked for again
     (%put! st %suggest #f)
     (%clock-new! st)
@@ -2044,7 +2100,7 @@
 
 ; The coach's card from row Y: its heading, the verdict beside it, and
 ; its lines.  The row after them.
-(def %coach-lines 3)
+(def %coach-lines 7)
 
 (def %draw-coach!
   (fn (_ st screen x y card)

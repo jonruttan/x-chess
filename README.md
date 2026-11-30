@@ -296,6 +296,29 @@ is praised, and called the only good move when the next best loses
 each on the position it is played from: `[` steps back to the better
 one.
 
+The coach's words name the pattern a line shows where it shows one: a
+fork, a pin, a skewer, a discovered attack, the exchange, a back-rank
+mate, en passant, promotion, castling.  The first time a term comes up
+in a game, a line says what it means: "A fork: one piece attacks two
+at once."
+
+The card's first line names the opening, "C50 Italian Game: Giuoco
+Piano", by the deepest of the game's positions in the table x-chess
+ships, so that moves played in another order are named the same.  Once
+the game leaves the table the name is kept, with the move it left
+with: "Out of the book with 4.Kf1."  For the few moves after a game
+first comes to one of the main openings, a line or two of its history
+is shown under the name.
+
+The table is cut from lichess's chess-openings
+(<https://github.com/lichess-org/chess-openings>, CC0), its a.tsv to
+e.tsv in DIR, by
+
+    sh tools/openings.sh DIR lib/chess/openings.tsv
+
+which plays each line's moves and keeps the key of the position they
+reach; the notes are in `lib/chess/openings-notes.xon`.
+
 ## Playing a line at a time
 
 A move is SAN (`e4`, `Nf3`, `exd5`, `O-O`, `e8=Q`) or long algebraic

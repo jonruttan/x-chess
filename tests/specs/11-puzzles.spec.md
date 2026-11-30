@@ -239,7 +239,7 @@ No more puzzles: 0 of 1 solved.
 ```
 ---
 ```output
-Hint: Look for a check.  i again for more.
+Hint: There is a mate on the back rank.  i again for more.
 Hint: Ra8#
 ```
 

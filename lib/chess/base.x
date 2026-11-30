@@ -34,7 +34,10 @@
 (import chess/record record-path record-load record-add! record-solved? record-played? record-best record-unsolved record-score)
 (import chess/settings settings-path settings-load settings-store!)
 (import chess/coach coach-inaccuracy coach-mistake coach-blunder coach-kind-name coach-piece-text coach-line-gain
-  coach-gain-text coach-does coach-verdict coach-verdict-text coach-judge coach-passed coach-threat coach-idea)
+  coach-gain-text coach-does coach-verdict coach-verdict-text coach-judge coach-passed coach-threat coach-idea
+  coach-terms coach-meaning coach-line-terms coach-judge-terms coach-threat-terms)
+(import chess/openings openings-key openings-path openings-notes-path openings-load openings-notes-load openings-family
+  openings-of openings-note)
 (import chess/clock clock-control clock-control-text clock-make clock-base clock-increment clock-running clock-left
   clock-start! clock-stop! clock-moved! clock-undo! clock-fallen? clock-text clock-low? clock-budget clock-togo)
 (import chess/daily daily-url daily-path daily-fetch daily-from-text daily-get)
@@ -76,6 +79,8 @@
   settings-path settings-load settings-store!
   coach-inaccuracy coach-mistake coach-blunder coach-kind-name coach-piece-text coach-line-gain
   coach-gain-text coach-does coach-verdict coach-verdict-text coach-judge coach-passed coach-threat coach-idea
+  coach-terms coach-meaning coach-line-terms coach-judge-terms coach-threat-terms
+  openings-key openings-path openings-notes-path openings-load openings-notes-load openings-family openings-of openings-note
   clock-control clock-control-text clock-make clock-base clock-increment clock-running clock-left
   clock-start! clock-stop! clock-moved! clock-undo! clock-fallen? clock-text clock-low? clock-budget clock-togo
   daily-url daily-path daily-fetch daily-from-text daily-get
