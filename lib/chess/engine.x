@@ -187,17 +187,23 @@
       (if (null? moves) "" (Str8 append " moves " (Str8 join " " (List map move-uci moves)))))))
 
 ; The go command for at most DEPTH plies and MS milliseconds (0 for no
-; limit on either).
+; limit on either); MS a list, (WHITE BLACK WHITE-INC BLACK-INC), is the
+; clocks' times instead.
 (def %go-text
   (fn (_ depth ms)
+    (def n (fn (_ word v) (Str8 append " " word " " (io-display-to-str v))))
     (Str8 append "go"
-      (if (< 0 depth) (Str8 append " depth " (io-display-to-str depth)) "")
-      (if (< 0 ms) (Str8 append " movetime " (io-display-to-str ms)) "")
-      (if (if (< depth 1) (< ms 1) #f) " infinite" ""))))
+      (if (< 0 depth) (n "depth" depth) "")
+      (match ((pair? ms) (Str8 append (n "wtime" (List ref 0 ms)) (n "btime" (List ref 1 ms))
+                                       (n "winc" (List ref 2 ms)) (n "binc" (List ref 3 ms))))
+             ((< 0 ms) (n "movetime" ms))
+             (#t ""))
+      (if (if (< depth 1) (if (pair? ms) #f (< ms 1)) #f) " infinite" ""))))
 
 ; Have engine E choose a move in game G, as search-best does: INFO is
 ; handed each report, POLL asked between lines whether to stop.  The last
-; report with the move the engine chose, or () when it has none.
+; report with the move the engine chose, or () when it has none.  MS is
+; as %go-text takes it.
 (def engine-think
   (fn (_ e g depth ms poll info)
     (def p (game-pos g))

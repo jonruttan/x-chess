@@ -993,6 +993,22 @@
     (when (< 0 (List ref 4 s))
       (%text! g c (+ x2 (* 15 (List length kinds)) 16) (+ y 6) (Str8 append "+" (io-display-to-str (List ref 4 s))) 10 15 %dim))))
 
+; A side's clock at the end of its strip at Y, where the board ends: K
+; is (TEXT RUNNING? LOW?), or () for none.  It is drawn each frame over
+; the still picture, which it is not part of: it changes every second.
+; Running, it is light on dark ground; under ten seconds, red.
+(def %low (list 214 84 72))
+
+(def %draw-clock!
+  (fn (_ g c y k)
+    (unless (null? k)
+      ((fn (_ text running low)
+         (def w (+ 20 (%text-w g text 13 (lit mono))))
+         (def x (- (+ %bx (* 8 %sq)) w))
+         (%box! g c x (- y 4) w 30 6 (match ((not running) %button) (low %low) (#t %ink)))
+         (%text! g c (+ x 10) (+ y 4) text 13 (lit mono) (match ((if running low #f) %ink) (running %bg) (low %low) (#t %ink))))
+       (first k) (List ref 1 k) (List ref 2 k)))))
+
 ; --- the panel ----------------------------------------------------------------------
 ;
 ; The cards stand where the view says: the suggestions only while they are
@@ -1215,7 +1231,7 @@
         "q    quit"
         ""
         ":fen FEN   :time S   :depth N   :engine CMD"
-        ":save FILE   :white   :black   :both   :new"
+        ":save FILE   :white   :black   :both   :new   :clock M+S"
         ":puzzle [THEME]   :puzzles FILE [THEME] [LOW-HIGH]"
         ":coach   :suggest"
         ""
@@ -1491,7 +1507,7 @@
     (def drop (%drop g v ui))
     (def chrome (%chrome g v ui))
     (def key (list (Vector ref 9 g) (pos-hash-lo p) (pos-hash-hi p) (Vector ref 2 ui) drop (if (null? anim) -1 (first anim))
-                   (List filter (fn (_ e) (not (List includes? (first e) (list (lit pos) (lit share))))) v)))
+                   (List filter (fn (_ e) (not (List includes? (first e) (list (lit pos) (lit share) (lit clocks))))) v)))
     (def c (Vector ref 15 g))
     (unless (equal? key (Vector ref 16 g))
       (do (%copy! g c 0 0 chrome 0 0 %width %height)
@@ -1529,6 +1545,8 @@
       (do (%copy! g c 0 0 s 0 0 %width %height)
           (Vector set! %whole (Vector ref 16 g) g)))
     (Vector set! %marks () g)
+    ((fn (_ cs) (unless (null? cs) (do (%draw-clock! g c 16 (first cs)) (%draw-clock! g c (+ %by (* 8 %sq) 14) (List ref 1 cs)))))
+     (%view-of v (lit clocks)))
     (def moving (%draw-bar! g c v))
     (%draw-score-bar! g c)
     (if (null? items)

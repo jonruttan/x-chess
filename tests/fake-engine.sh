@@ -7,17 +7,20 @@
 # @copyright 2026 Jon Ruttan
 # @license MIT No Attribution (MIT-0)
 #
-#   sh tests/fake-engine.sh [MOVE]
+#   sh tests/fake-engine.sh [MOVE [LOG]]
 #
 # It answers uci and isready, and every go with two info lines and
 # bestmove MOVE (e7e5 when not given): the specs play it from positions
-# where MOVE is legal.  MOVE none answers bestmove (none).
+# where MOVE is legal.  MOVE none answers bestmove (none).  Each go is
+# appended to LOG when one is named.
 move="${1:-e7e5}"
+log="$2"
 while read -r line; do
 	case "$line" in
 	uci) printf 'id name Fake 1.0\nid author nobody\nuciok\n' ;;
 	isready) printf 'readyok\n' ;;
 	go*)
+		[ -z "$log" ] || printf "%s\n" "$line" >> "$log"
 		if [ "$move" = none ]; then
 			printf 'info depth 1 score mate 0\nbestmove (none)\n'
 		else

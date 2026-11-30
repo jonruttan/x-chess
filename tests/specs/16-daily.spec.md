@@ -55,7 +55,7 @@ out; no spec reaches the network.
 (def r (File temp "/tmp/x-chess-record-"))
 (File close (first r))
 (def st (tui-make (list (pair (lit daily) (pair path (fn (_) text))) (pair (lit record) (rest r)) (pair (lit skip) #t)
-                        (pair (lit clock) (spec-clock (list 0 7300))))))
+                        (pair (lit now) (spec-clock (list 0 7300))))))
 (def s (Screen make 30 100))
 (spec-keys! st (list "z" "l"))
 (spec-draw! st s)
