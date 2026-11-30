@@ -86,6 +86,12 @@
 (def %mark (list 24 36 24 80))
 (def %check-red (list 232 52 40))
 (def %arrow (list 86 156 240 228))
+(def %spot-tint (list 86 156 240 120))
+; an arrow's colour by its kind: a hint, the move that was better, the
+; answer to yours, a threat
+(def %arrows
+  (list (pair (lit hint) %arrow) (pair (lit better) (list 96 176 112 228))
+        (pair (lit answer) (list 226 150 64 228)) (pair (lit threat) (list 214 72 60 228))))
 
 (def %max (fn (_ a b) (if (< a b) b a)))
 (def %min (fn (_ a b) (if (< a b) a b)))
@@ -880,6 +886,8 @@
     (def mark! (fn (_ sq slot colour) ((fn (_ xy) (%stamp! g c (first xy) (rest xy) (Vector ref slot g) 0 0 %sq %sq colour)) (%sq-xy view sq))))
     (when (if (%view-of v (lit mark-last)) (< 0 last) #f) (do (sq! (move-from last) %last-tint) (sq! (move-to last) %last-tint)))
     (when (< -1 sel) (sq! sel %sel-tint))
+    ; the piece a hint names
+    ((fn (_ spot) (when (if (null? spot) #f (< -1 spot)) (sq! spot %spot-tint))) (%view-of v (lit spot)))
     (def check (%view-of v (lit check)))
     (when (< -1 check) ((fn (_ xy) (%blend! g c (first xy) (rest xy) (Vector ref 14 g) 0 0 %sq %sq)) (%sq-xy view check)))
     ; where the piece picked up can go: a dot, or a ring round a piece taken
@@ -901,9 +909,10 @@
                (#t (%piece! g c v (first xy) (rest xy) pc ()))))
            (%sq-xy view sq))))
       (List range 0 64))
-    ; the hint, or the engine's first suggestion
-    (def hint (%view-of v (lit hint)))
-    (when (< 0 hint) (%arrow! (%k g) c view (move-from hint) (move-to hint) %arrow))))
+    ; the hint, or the engine's first suggestion, and the coach's
+    (List for-each
+      (fn (_ a) (%arrow! (%k g) c view (first a) (List ref 1 a) (rest (Assoc find (List ref 2 a) %arrows))))
+      (%view-of v (lit arrows)))))
 
 ; What moves over the still picture: a piece sliding on its way, a piece
 ; dragged at the pointer.
@@ -987,18 +996,21 @@
 ; --- the panel ----------------------------------------------------------------------
 ;
 ; The cards stand where the view says: the suggestions only while they are
-; on, the engine's only while its thinking is shown.  (SUGGEST ENGINE
-; MOVES), the top of each, -1 for a card not shown.
+; on, the coach's while it is on, the engine's only while its thinking is
+; shown.  (SUGGEST ENGINE MOVES COACH), the top of each, -1 for a card not
+; shown; the coach's stands under the suggestions.
 (def %cards
   (fn (_ v)
     (def top (+ 96 104 12))
     (def s (if (%view-of v (lit suggesting)) top -1))
-    (def e-top (if (< -1 s) (+ s 124) top))
+    (def c-top (if (< -1 s) (+ s 124) top))
+    (def co (if (null? (%view-of v (lit coach))) -1 c-top))
+    (def e-top (if (< -1 co) (+ co 104) c-top))
     (def e (if (if (null? (%view-of v (lit thinking))) (str=? (%view-of v (lit stats)) "") #f) -1 e-top))
-    (list s e (if (< -1 e) (+ e 122) e-top))))
+    (list s e (if (< -1 e) (+ e 122) e-top) co)))
 
-(def %card-titles (list "SUGGESTED" "ENGINE" "MOVES"))
-(def %card-heights (list 112 110 0))
+(def %card-titles (list "SUGGESTED" "ENGINE" "MOVES" "COACH"))
+(def %card-heights (list 112 110 0 92))
 
 ; The key of what is under the pointer, when it is a button's or a step
 ; button's in the panel, or "": none with a box shown.
@@ -1079,7 +1091,7 @@
                    (do (%panel! g c %px y %pw (if (= i 2) (- %buttons-y y 12) (List ref i %card-heights)) 6 %card)
                        (%text! g c (+ %px 16) (+ y 14) (List ref i %card-titles) 10 17 %dim))))
                (List ref i cards)))
-            (List range 0 3))
+            (List range 0 4))
           (buttons! #f)
           (Vector set! 9 key g)
           (Heap collect))))
@@ -1129,6 +1141,14 @@
               (%text! g c (+ %px 112) y (List ref 1 row) 10 15 (%score-colour (List ref 1 row)))
               (%text! g c (+ %px 180) (+ y 1) (%clip g (List ref 2 row) 9 14 (- %pw 196)) 9 14 %dim))
             (List range 0 (%min 3 (List length rows))))))
+    ; the coach
+    (def cy (List ref 3 cards))
+    (when (< -1 cy)
+      (do (def card (%view-of v (lit coach)))
+          (%note! g c cy "COACH" (first card))
+          (List for-each
+            (fn (_ i) (%text! g c (+ %px 16) (+ cy 36 (* i 18)) (%clip g (List ref i (List ref 1 card)) 9 14 inner) 9 14 (if (= i 0) %ink %dim)))
+            (List range 0 (%min 3 (List length (List ref 1 card)))))))
     ; the engine's thinking
     (def ey (List ref 1 cards))
     (when (< -1 ey)

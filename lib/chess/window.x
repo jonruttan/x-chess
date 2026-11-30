@@ -40,7 +40,7 @@
 (import chess/search search-best search-excluding)
 (import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
-  tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-view tui-sel
+  tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found! tui-view tui-sel
   tui-cues-take! tui-sound tui-music)
 (import chess/gui gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-scale)
 (import chess/sound sound-make sound-play! sound-close!)
@@ -408,7 +408,17 @@
   (fn (_ w)
     (def st (%get w %st))
     (def r (%think w (%playing-poll w) (%min 3000 (tui-ms st))))
-    (unless (null? r) (tui-hint! st (List ref 4 r)))
+    (unless (null? r) (tui-hint! st (List ref 4 r) r))
+    (%changed! w)))
+
+; The coach's search WANTED, as chess/app makes it: anything to act on
+; stops it, unreported.
+(def %coach-search!
+  (fn (_ w wanted)
+    (def st (%get w %st))
+    (def r (search-excluding (List ref 1 wanted) (List ref 2 wanted) (List ref 3 wanted) (List ref 4 wanted) 0 (%waiting-poll w) (fn (_ r) ())))
+    (Heap collect)
+    (when (null? (%get w %queue)) (tui-coach-found! st wanted r))
     (%changed! w)))
 
 (def %assess-ms 500)
@@ -498,6 +508,7 @@
             (%frame! w)
             (self w)))
       ((tui-work! st) (do (%changed! w) (self w)))
+      ((not (null? (tui-coach-wanted st))) (do (%doing! w "coaching") (%coach-search! w (tui-coach-wanted st)) (self w)))
       ((tui-engine-to-move? st) (do (%doing! w "the engine's move") (%engine-move! w) (self w)))
       ((tui-analysing? st) (do (%doing! w "analysis") (%think w (%waiting-poll w) 0) (%changed! w) (%wait! w) (self w)))
       (#t (do (%idle! w) (self w))))))

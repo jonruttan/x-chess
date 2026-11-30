@@ -80,6 +80,38 @@
 
 (def spec-moves (fn (_ st) (List map move-uci (game-moves (tui-game st)))))
 
+; The coach's helpers: every search the coach of ST wants, made to depth
+; D at most and reported, as the loops make them; the suggestion rows
+; ST wants for the game's position, found to depth D; the view's coach
+; card, its arrows with their squares named, the message; and a board
+; coached from FEN, white yours.
+(def spec-coach-run!
+  (fn (self st d)
+    (def w (tui-coach-wanted st))
+    (unless (null? w)
+      (tui-coach-found! st w
+        (search-excluding (List ref 1 w) (List ref 2 w) (if (< d (List ref 3 w)) d (List ref 3 w)) 0 0 (fn (_) #f) (fn (_ r) ())))
+      (Heap collect)
+      (self st d))))
+
+(def spec-rows-find!
+  (fn (self st d)
+    (def go
+      (fn (self k)
+        (def w (tui-suggest-wanted st))
+        (unless (null? w)
+          (search-excluding (first w) (rest w) d 0 0 (fn (_) #f) (fn (_ r) (tui-suggestion! st (first w) k r)))
+          (Heap collect)
+          (self (+ k 1)))))
+    (go 0)))
+
+(def spec-view-of (fn (_ st k) (rest (Assoc find k (tui-view st)))))
+
+(def spec-arrows
+  (fn (_ st) (List map (fn (_ a) (list (sq-name (first a)) (sq-name (List ref 1 a)) (List ref 2 a))) (spec-view-of st (lit arrows)))))
+
+(def spec-coached (fn (_ fen) (tui-make (list (pair (lit coach) #t) (pair (lit fen) fen) (pair (lit side) (lit white))))))
+
 ; A clock for the board's (clock) option: each read answers the next of
 ; TIMES, in milliseconds, and the last once they run out, so a puzzle's
 ; solve time is the same every run.

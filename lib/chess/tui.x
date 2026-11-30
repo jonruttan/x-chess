@@ -34,13 +34,14 @@
 (import chess/game game-new game-pos game-start game-moves game-play! game-undo! game-result game-pgn)
 (import chess/san move-san moves-san move-parse)
 (import chess/player player-builtin player-start player-name player-quit!)
-(import chess/puzzle puzzle-fen puzzle-title puzzle-rating puzzle-id puzzle-solution puzzle-judge puzzle-set
+(import chess/puzzle puzzle-fen puzzle-title puzzle-ask puzzle-idea puzzle-rating puzzle-id puzzle-solution puzzle-judge puzzle-set
   puzzle-list-source puzzle-file-lines puzzle-line-id puzzle-parsed puzzle-shuffled puzzle-one puzzle-range
   puzzle-library puzzle-counts puzzle-count)
 (import chess/record record-path record-load record-add! record-solved? record-played? record-best record-unsolved
   record-score)
 (import chess/daily daily-path daily-fetch daily-get)
 (import chess/settings settings-path settings-load settings-store!)
+(import chess/coach coach-judge coach-verdict-text coach-passed coach-threat coach-idea coach-piece-text)
 
 (def %game 0)
 (def %view 1)       ; the side at the bottom: 0 white, 8 black
@@ -69,7 +70,7 @@
 (def %san-cache 24)   ; (start FEN, moves, sans): the SAN of the moves last drawn
 (def %puzzle 25)      ; puzzles being solved: see tui-puzzles!, or ()
 (def %coach 26)       ; whether your moves are judged
-(def %expect 27)      ; the reply the engine expects of you: (score move . san), or ()
+(def %rung 27)        ; the hint ladder: (FEN RUNG SQUARE), the rung given for the position, or ()
 (def %choose 28)      ; whether the choice of puzzles is shown
 (def %band 29)        ; the rating band the choice picks from, an index of %bands
 (def %record 30)      ; the puzzles finished, read at first need: see chess/record
@@ -84,7 +85,7 @@
 (def %roll 39)        ; a function answering a number below its argument, drawn at random
 (def %scores 40)      ; the positions scored: (FEN score depth), white's view, newest first
 (def %suggest 41)     ; whether the engine suggests your moves
-(def %suggested 42)   ; its suggestions: (FEN done? rows), a row (score move sans depth), or ()
+(def %suggested 42)   ; its suggestions: (FEN done? rows), a row (score move sans depth line), or ()
 (def %marked 43)      ; the move the board marks as a hint, or 0, set as it is drawn
 (def %settings 44)   ; whether the settings box is shown
 (def %settings-path 45) ; the file the settings are kept in: see chess/settings
@@ -97,7 +98,11 @@
 (def %mark-moves 52)  ; whether where a piece picked up can go is marked
 (def %slide 53)       ; how a move slides in a window: one of %slides
 (def %music 54)      ; how loud the window plays its music: off, soft or full
-(def %slots 55)
+(def %judge 55)       ; your move being judged: see %judge-next, or ()
+(def %verdict 56)     ; the coach on your last move: (VERDICT LINES ARROWS), or ()
+(def %threat 57)      ; (FEN . THREAT), THREAT as coach-threat answers it, for the position it was looked for in
+(def %spotted 58)     ; the square the hint ladder marks, or -1, set as it is drawn
+(def %slots 59)
 
 (def %get (fn (_ st i) (Vector ref i st)))
 (def %max (fn (_ a b) (if (< a b) b a)))
@@ -167,6 +172,7 @@
     (%put! st %cursor-on #f)
     (%put! st %hint 0)
     (%put! st %marked 0)
+    (%put! st %spotted -1)
     (%put! st %suggest (pick (lit suggest) #f))
     (%put! st %coach (pick (lit coach) #f))
     (%put! st %choose #f)
@@ -351,12 +357,12 @@
 (def tui-suggest-wanted
   (fn (_ st)
     (def p (game-pos (%get st %game)))
-    (def s (if (if (%suggesting? st) (null? (%cannot-move st)) #f) (%suggested-for st (pos-fen p)) (lit no)))
+    (def s (if (if (if (%suggesting? st) #t (%coaching? st)) (null? (%cannot-move st)) #f) (%suggested-for st (pos-fen p)) (lit no)))
     (match
       ((eq? s (lit no)) ())
       ((null? s) (if (null? (legal-moves p)) () (pair p ())))
       ((List ref 1 s) ())
-      ((not (< (List length (List ref 2 s)) %suggestions-wanted)) ())
+      ((not (< (List length (List ref 2 s)) (if (%suggesting? st) %suggestions-wanted %coach-rows))) ())
       (#t (pair p (List map (fn (_ row) (List ref 1 row)) (List ref 2 s)))))))
 
 ; Report R of the search for P's suggestion K, counted from 0: that row
@@ -366,7 +372,7 @@
     (def fen (pos-fen p))
     (def old (%suggested-for st fen))
     (def rows (if (null? old) () (List take k (List ref 2 old))))
-    (def row (list (%white-view p (List ref 1 r)) (List ref 4 r) (moves-san p (List ref 5 r)) (List ref 0 r)))
+    (def row (list (%white-view p (List ref 1 r)) (List ref 4 r) (moves-san p (List ref 5 r)) (List ref 0 r) (List ref 5 r)))
     (%put! st %suggested (list fen #f (List append rows (list row))))
     (when (= k 0) (tui-scored! st p r))))
 
@@ -376,14 +382,13 @@
     (def s (%suggested-for st (pos-fen p)))
     (%put! st %suggested (list (pos-fen p) #t (if (null? s) () (List ref 2 s))))))
 
-; The engine's move M made; R, when given, is the report it came from,
-; which the coach judges your last move by.  When M is the move R
-; chose, R's score, a ply shallower, is the new position's.
+; The engine's move M made; R, when given, is the report it came from.
+; When M is the move R chose, R's score, a ply shallower, is the new
+; position's.
 (def tui-engine-played!
   (fn (_ st m . more)
     (def r (if (null? more) () (first more)))
     (def g (%get st %game))
-    (def said (%coach-says st r))
     (def san (move-san (game-pos g) m))
     (def carried
       (if (if (null? r) #f (if (< 1 (List ref 0 r)) (= (List ref 4 r) m) #f))
@@ -391,53 +396,224 @@
     (%game-play! st g m)
     (unless (null? carried) (%score-put! st (pos-fen (game-pos g)) carried (- (List ref 0 r) 1)))
     (%put! st %hint 0)
-    (%put! st %msg (Str8 append said (player-name (%get st %engine)) " plays " san))
-    (%put! st %expect (%expectation st r))
+    (%put! st %msg (Str8 append (player-name (%get st %engine)) " plays " san))
     (%after-move! st)))
 
 ; --- the coach ----------------------------------------------------------------------
 ;
-; When the engine moves, the second move of its line is the reply it
-; expects of you, and its score the one it expects to see next.  Its
-; next score, less that, is what your move cost: from 70 an inaccuracy,
-; from 150 a mistake, from 300 a blunder.
+; With j on, in a game, the coach looks at each of your positions while
+; you think: the best two moves, found as suggestions are (shown only
+; when s is on too), then a threat, the other side's best were you to
+; pass.  When you move, your move is judged against the best from the
+; same position by the same search: x-chess's own, to the depth the best
+; was searched to, whichever engine plays.  The engine's reply waits
+; for the judging.  chess/coach puts the findings into words.
 
-(def %expectation
-  (fn (_ st r)
-    (def line (if (null? r) () (List ref 5 r)))
-    (if (if (null? line) #t (null? (rest line))) ()
-      ((fn (_ m) (list (List ref 1 r) (move-uci m) (move-san (game-pos (%get st %game)) m))) (first (rest line))))))
+(def %coach-rows 2)
 
-; What the coach says of your last move, given the engine's report R.
-(def %coach-says
-  (fn (_ st r)
-    (def e (%get st %expect))
-    (def ms (game-moves (%get st %game)))
-    (if (if (%get st %coach) (if (null? r) #f (if (null? e) #f (not (null? ms)))) #f)
-      (%verdict (- (List ref 1 r) (first e)) (str=? (move-uci (List last ms)) (List ref 1 e)) (List ref 2 e))
-      "")))
+(def %coaching? (fn (_ st) (if (%get st %coach) (if (null? (%get st %puzzle)) (not (%get st %analyse)) #f) #f)))
 
-(def %verdict
-  (fn (_ loss best better)
-    (def worse (fn (_ what) (Str8 append what ": " better " was better.  ")))
-    (match (best "Best.  ")
-           ((< 299 loss) (worse "A blunder"))
-           ((< 149 loss) (worse "A mistake"))
-           ((< 69 loss) (worse "An inaccuracy"))
-           (#t "Good.  "))))
+; The time a coach's search has: as a suggestion's.
+(def %coach-ms (fn (_ st) (%min 2000 (%get st %ms))))
+
+(def %coach-clear!
+  (fn (_ st) (%put! st %judge ()) (%put! st %verdict ()) (%put! st %threat ()) (%put! st %rung ())))
+
+; The suggestions found for P as the coach's rows, (SCORE MOVE LINE
+; DEPTH), the score P's side to move's.
+(def %rows-of
+  (fn (_ st p)
+    (def s (%suggested-for st (pos-fen p)))
+    (List map (fn (_ row) (list (%white-view p (first row)) (List ref 1 row) (List ref 4 row) (List ref 3 row)))
+      (if (null? s) () (List ref 2 s)))))
+
+; A coach's row of report R.
+(def %row-of (fn (_ r) (list (List ref 1 r) (List ref 4 r) (List ref 5 r) (List ref 0 r))))
+
+; The depth the best of ROWS was searched to, 1 at least.
+(def %row-depth (fn (_ rows) (if (null? rows) 1 (%max 1 (List ref 3 (first rows))))))
+
+; Your move M of P to be judged, when the coach is on: the judging
+; holds (P M ROWS MINE), MINE M's own row once searched.
+(def %judge-start!
+  (fn (_ st p m)
+    (%put! st %verdict ())
+    (%put! st %threat ())
+    (%put! st %judge (if (%coaching? st) (list p m (%rows-of st p) ()) ()))
+    (%judge-try! st)))
+
+; The search the judging wants next, as tui-coach-wanted answers it, or
+; () when it has what it needs.
+(def %judge-next
+  (fn (_ st)
+    (def j (%get st %judge))
+    (def p (first j))
+    (def m (List ref 1 j))
+    (def rows (List ref 2 j))
+    (def legal (legal-moves p))
+    (match
+      ((null? rows) (list (lit row) p () 64 (%coach-ms st)))
+      ((= (List ref 1 (first rows)) m)
+        (if (if (= 1 (List length legal)) #t (< 1 (List length rows))) ()
+          (list (lit row) p (list m) 64 (%coach-ms st))))
+      ((null? (List ref 3 j))
+        ; your move alone, as deep as the best was searched
+        (list (lit mine) p (List reject (fn (_ o) (= o m)) legal) (%row-depth rows) (* 2 (%coach-ms st))))
+      (#t ()))))
+
+; The judging finished when it has all it wants: the verdict said.
+(def %judge-try!
+  (fn (_ st)
+    (def j (%get st %judge))
+    (when (if (null? j) #f (null? (%judge-next st)))
+      (do (def p (first j))
+          (def m (List ref 1 j))
+          (def rows (List ref 2 j))
+          (def after ((fn (_ q) (make! q m) (pos-fen q)) (pos-copy p)))
+          (def v (coach-judge p m (first rows) (if (< 1 (List length rows)) (List ref 1 rows) ())
+                   (if (= (List ref 1 (first rows)) m) () (List ref 3 j))))
+          (%put! st %judge ())
+          (%put! st %verdict
+            (list (first v) (List ref 1 v)
+              (List map (fn (_ a) (List append a (list (if (eq? (List ref 2 a) (lit answer)) after (pos-fen p))))) (List ref 2 v))))))))
+
+; The search the coach wants now, or (): (KIND P EXCEPT DEPTH MS), to be
+; made as search-excluding makes it, P searched with the moves of
+; EXCEPT passed over.  Its last report goes to tui-coach-found!.  KIND
+; is row (one of the best), mine (your move alone) or threat.  Your
+; move's judging comes first, and holds the engine's reply back.
+(def tui-coach-wanted
+  (fn (_ st)
+    (if (not (null? (%get st %judge))) (%judge-next st) (%threat-next st))))
+
+; The threat search wanted in the game's position, or (): once its best
+; move is known, on your move, when none was looked for there yet.
+(def %threat-next
+  (fn (_ st)
+    (def p (game-pos (%get st %game)))
+    (def fen (pos-fen p))
+    (def rows (if (%coaching? st) (if (null? (%cannot-move st)) (%rows-of st p) ()) ()))
+    (match
+      ((null? rows) ())
+      ((if (null? (%get st %threat)) #f (str=? (first (%get st %threat)) fen)) ())
+      (#t ((fn (_ passed)
+             (if (null? passed) (do (%put! st %threat (pair fen ())) ())
+               (list (lit threat) passed () (%row-depth rows) (%coach-ms st))))
+           (coach-passed p))))))
+
+; Report R of the search WANTED (tui-coach-wanted's), or () when it
+; found no move.
+(def tui-coach-found!
+  (fn (_ st wanted r)
+    (def kind (first wanted))
+    (def p (List ref 1 wanted))
+    (def j (%get st %judge))
+    (def row (if (null? r) () (%row-of r)))
+    (match
+      ((eq? kind (lit threat))
+        ((fn (_ g)
+           (def rows (%rows-of st g))
+           (%put! st %threat (pair (pos-fen g) (if (if (null? r) #t (null? rows)) () (coach-threat p r (first (first rows)))))))
+         (game-pos (%get st %game))))
+      ((null? j) ())
+      ((null? row) (%put! st %judge ()))
+      ((eq? kind (lit row))
+        (do (%put! st %judge (list (first j) (List ref 1 j) (List append (List ref 2 j) (list row)) (List ref 3 j)))
+            (%judge-try! st)))
+      (#t (do (%put! st %judge (list (first j) (List ref 1 j) (List ref 2 j) row))
+              (%judge-try! st))))))
+
+; What the coach card says: (HEADING LINES), or () with the coach off.
+(def %coach-card
+  (fn (_ st)
+    (def v (%get st %verdict))
+    (def t (%threat-shown st))
+    (if (not (%coaching? st)) ()
+      (list (match ((not (null? (%get st %judge))) "judging")
+                   ((not (null? v)) (coach-verdict-text (first v)))
+                   (#t ""))
+            (List append (if (null? v) () (List ref 1 v)) (if (null? t) () (list (first t))))))))
+
+; The threat in the position shown, when it is the game's and yours to
+; move: (LINE ARROWS), or ().
+(def %threat-shown
+  (fn (_ st)
+    (def t (%get st %threat))
+    (if (if (null? t) #t (if (null? (rest t)) #t (< -1 (%get st %review)))) ()
+      (if (str=? (first t) (pos-fen (game-pos (%get st %game)))) (rest t) ()))))
+
+; The arrows the coach draws on P, the position shown: (FROM TO KIND).
+(def %coach-arrows
+  (fn (_ st p)
+    (def fen (pos-fen p))
+    (def v (%get st %verdict))
+    (def t (%threat-shown st))
+    (List append
+      (List map (fn (_ a) (List take 3 a))
+        (List filter (fn (_ a) (str=? (List ref 3 a) fen)) (if (if (null? v) #t (not (%coaching? st))) () (List ref 2 v))))
+      (if (null? t) () (List ref 1 t)))))
 
 (def %coach!
   (fn (_ st)
     (%put! st %coach (not (%get st %coach)))
-    (%put! st %expect ())
+    (%coach-clear! st)
     (%store! st (lit coach))
-    (%put! st %msg (if (%get st %coach) "The coach judges your moves against the engine's." "The coach is off."))))
+    (%put! st %msg (if (%get st %coach) "The coach judges your moves and warns of threats: j stops." "The coach is off."))))
 
+; --- hints --------------------------------------------------------------------------
+;
+; i climbs a ladder, a rung a press: the idea, the piece, the square.
+; In a game the move is the engine's best, found if need be (the loop
+; searches when tui-loop-key? says so, then calls tui-hint!); in a
+; puzzle it is the solution's, and the first rung the puzzle's theme.
+
+; The best known for the game's position: (MOVE LINE SCORE), or ().
+(def %best-known
+  (fn (_ st)
+    ((fn (_ rows) (if (null? rows) () ((fn (_ r) (list (List ref 1 r) (List ref 2 r) (first r))) (first rows))))
+     (%rows-of st (game-pos (%get st %game))))))
+
+; Move M found for a hint by the loop's search, R its report when given.
 (def tui-hint!
-  (fn (_ st m)
-    (%put! st %hint m)
-    (%put! st %msg (Str8 append "Hint: " (move-san (game-pos (%get st %game)) m)))))
+  (fn (_ st m . more)
+    (def p (game-pos (%get st %game)))
+    (def r (if (null? more) (list 0 0 0 0 m (list m)) (first more)))
+    (when (null? (%suggested-for st (pos-fen p))) (tui-suggestion! st p 0 r))
+    (%hint-step! st)))
 
+; i: the next rung for the position.
+(def %hint-step!
+  (fn (_ st)
+    (def p (game-pos (%get st %game)))
+    (def fen (pos-fen p))
+    (def z (if (null? (%get st %puzzle)) () (%pz st 1)))
+    (def left (if (null? z) () (%pz st 2)))
+    (def best
+      (if (null? z) (%best-known st)
+        (if (null? left) ()
+          ((fn (_ line) (list (first line) line 0))
+           ((fn (_ q) (List map (fn (_ u) ((fn (_ mv) (make! q mv) mv) (move-parse-uci q u))) left)) (pos-copy p))))))
+    (def was (%get st %rung))
+    (def n (if (if (null? was) #f (str=? (first was) fen)) (%min 3 (+ 1 (List ref 1 was))) 1))
+    (unless (null? best)
+      (do (def m (first best))
+          (unless (null? z) (%pz! st 5 #t))
+          (%put! st %rung (list fen n (if (< 1 n) (move-from m) -1)))
+          (%put! st %hint (if (= n 3) m 0))
+          (%put! st %msg
+            (Str8 append "Hint: "
+              (match ((= n 3) (move-san p m))
+                     ((= n 2) (Str8 append (coach-piece-text p (move-from m)) "."))
+                     ((null? z) (coach-idea p (List ref 1 best) (List ref 2 best)))
+                     (#t (puzzle-idea z (coach-idea p (List ref 1 best) (List ref 2 best)))))
+              (if (= n 3) "" "  i again for more."))))))))
+
+; The square the hint ladder marks in the position shown, or -1.
+(def %spot
+  (fn (_ st)
+    (def r (%get st %rung))
+    (if (if (null? r) #t (< -1 (%get st %review))) -1
+      (if (str=? (first r) (pos-fen (game-pos (%get st %game)))) (List ref 2 r) -1))))
 ; --- moves -------------------------------------------------------------------------
 
 ; After a move: the game's end said, if it has come.
@@ -470,7 +646,9 @@
 
 (def %play-move!
   (fn (_ st m)
+    (def before (pos-copy (game-pos (%get st %game))))
     (%game-play! st (%get st %game) m)
+    (%judge-start! st before m)
     (%put! st %sel -1)
     (%put! st %input "")
     (%put! st %hint 0)
@@ -678,9 +856,9 @@
           (%put! st %human (if (= side 0) (lit white) (lit black)))
           (%put! st %view side)
           (%put! st %sel -1) (%put! st %review -1) (%put! st %hint 0) (%put! st %promo ())
-          (%put! st %eval ()) (%put! st %expect ())
+          (%put! st %eval ()) (%coach-clear! st)
           (tui-thinking-clear! st)
-          (%put! st %msg (Str8 append (puzzle-title z) ": " (%side-name side) " to move." (%before-text st z)))
+          (%put! st %msg (Str8 append (puzzle-ask z) ": " (%side-name side) " to move." (%before-text st z)))
           (%pz! st 6 ((%get st %clock)))))))
 
 ; z: the next puzzle, or the choice of puzzles when none is being solved.
@@ -764,9 +942,9 @@
   (fn (_ st key)
     (def time (if (str? key) (List find (fn (_ t) (str=? (first t) key)) %times) ()))
     (match
-      ((%is? key "w") (do (%put! st %human (lit white)) (%put! st %view 0) (%put! st %expect ()) (%store! st (lit side))))
-      ((%is? key "b") (do (%put! st %human (lit black)) (%put! st %view 8) (%put! st %expect ()) (%store! st (lit side))))
-      ((%is? key "a") (do (%put! st %human (lit both)) (%put! st %expect ()) (%store! st (lit side))))
+      ((%is? key "w") (do (%put! st %human (lit white)) (%put! st %view 0) (%coach-clear! st) (%store! st (lit side))))
+      ((%is? key "b") (do (%put! st %human (lit black)) (%put! st %view 8) (%coach-clear! st) (%store! st (lit side))))
+      ((%is? key "a") (do (%put! st %human (lit both)) (%coach-clear! st) (%store! st (lit side))))
       ((not (null? time)) (do (%put! st %ms (* 1000 (rest time))) (%store! st (lit ms))))
       ((%is? key "v") (%put! st %view (- 8 (%get st %view))))
       ((%is? key "j") (%coach! st))
@@ -974,14 +1152,6 @@
           (%pz! st 2 (rest left))
           (%put! st %msg (Str8 append lead (%side-name (- 8 (pos-side (game-pos g)))) " replies " san ": your move."))))))
 
-; i in a puzzle: the solution's next move shown.
-(def %puzzle-hint!
-  (fn (_ st)
-    (def left (if (null? (%get st %puzzle)) () (%pz st 2)))
-    (unless (null? left)
-      (do (%pz! st 5 #t)
-          (tui-hint! st (move-parse-uci (game-pos (%get st %game)) (first left)))))))
-
 ; m in a puzzle: the solution's next move made for you.
 (def %puzzle-answer!
   (fn (_ st)
@@ -1040,7 +1210,7 @@
   (fn (_ st fen)
     (%put! st %game (game-new fen))
     (%put! st %sel -1) (%put! st %review -1) (%put! st %hint 0) (%put! st %promo ())
-    (%put! st %eval ()) (%put! st %puzzle ()) (%put! st %expect ())
+    (%put! st %eval ()) (%put! st %puzzle ()) (%coach-clear! st)
     ; a new game opens with no move marked: suggestions are asked for again
     (%put! st %suggest #f)
     (tui-thinking-clear! st)
@@ -1054,7 +1224,7 @@
       (#t (do (game-undo! g)
               ; your move and the engine's reply go back together
               (when (if (tui-engine-to-move? st) (not (null? (game-moves g))) #f) (game-undo! g))
-              (%put! st %sel -1) (%put! st %review -1) (%put! st %hint 0) (%put! st %expect ())
+              (%put! st %sel -1) (%put! st %review -1) (%put! st %hint 0) (%coach-clear! st)
               (%put! st %msg "Taken back."))))))
 
 ; Play the other side: the engine takes the one you had.
@@ -1063,7 +1233,7 @@
     (def h (%get st %human))
     (%put! st %human (match ((eq? h (lit white)) (lit black)) ((eq? h (lit black)) (lit white)) (#t (lit both))))
     (%put! st %view (if (eq? (%get st %human) (lit black)) 8 0))
-    (%put! st %expect ())
+    (%coach-clear! st)
     (%put! st %msg (Str8 append "You play " (match ((eq? (%get st %human) (lit both)) "both sides")
                                                ((eq? (%get st %human) (lit black)) "black") (#t "white")) "."))))
 
@@ -1110,7 +1280,7 @@
       ((%is? key "z") (%puzzle-key! st))
       ((%is? key "j") (%coach! st))
       ((%is? key "s") (%suggest! st))
-      ((%is? key "i") (%puzzle-hint! st))
+      ((%is? key "i") (%hint-step! st))
       ((%is? key "m") (%puzzle-answer! st))
       (#t ()))))
 
@@ -1119,14 +1289,15 @@
 (def %analyse!
   (fn (_ st)
     (%put! st %analyse (not (%get st %analyse)))
-    (%put! st %expect ())
+    (%coach-clear! st)
     (tui-thinking-clear! st)
     (%put! st %msg (if (%get st %analyse) "Analysing: both sides are yours; l stops." "Analysis stopped."))))
 
-; Whether the loop takes KEY itself, to run the engine: a hint (i) or a
-; move now (m), but not in a puzzle, whose solution gives them.
+; Whether the loop takes KEY itself, to run the engine: a hint (i) when
+; the best move is not known yet, or a move now (m), but not in a
+; puzzle, whose solution gives them.
 (def tui-loop-key?
-  (fn (_ st key) (if (null? (%get st %puzzle)) (if (%is? key "i") #t (%is? key "m")) #f)))
+  (fn (_ st key) (if (null? (%get st %puzzle)) (if (%is? key "i") (null? (%best-known st)) (%is? key "m")) #f)))
 
 ; --- the mouse ---------------------------------------------------------------------
 
@@ -1324,6 +1495,7 @@
       ((= sq (%get st %sel)) (lit sel))
       ((if (%get st %cursor-on) (= sq (%get st %cursor)) #f) (lit cur))
       ((if (< 0 hint) (if (= sq (move-from hint)) #t (= sq (move-to hint))) #f) (lit hint))
+      ((= sq (%get st %spotted)) (lit hint))
       ((if (if (%get st %mark-last) (< 0 last) #f) (if (= sq (move-from last)) #t (= sq (move-to last))) #f) (lit last))
       (#t (lit plain)))))
 
@@ -1355,6 +1527,7 @@
     (def targets (if (if (< (%get st %sel) 0) #t (if (not (%get st %mark-moves)) #t (not (null? (%get st %promo))))) ()
                    (List map move-to (%moves-from st (%get st %sel)))))
     (%put! st %marked (%hint-shown st))
+    (%put! st %spotted (%spot st))
     (List for-each
       (fn (_ i)
         (def r (int/ i 8))
@@ -1635,6 +1808,18 @@
       (List range 0 (List length rows)))
     (+ y 2 %suggestions-wanted)))
 
+; The coach's card from row Y: its heading, the verdict beside it, and
+; its lines.  The row after them.
+(def %coach-lines 3)
+
+(def %draw-coach!
+  (fn (_ st screen x y card)
+    (%heading! screen y x "Coach" (first card))
+    (List for-each
+      (fn (_ i) (Screen put screen (+ y 1 i) x (List ref i (List ref 1 card)) (Style make () () ())))
+      (List range 0 (%min %coach-lines (List length (List ref 1 card)))))
+    (+ y 2 %coach-lines)))
+
 (def %draw-panel!
   (fn (_ st screen a)
     (def x (%panel-x st))
@@ -1642,7 +1827,9 @@
     (def bottom (- rows 3))
     (Screen put screen 0 x (%plain st (%panel-title st)) (Style make (list (lit bold)) () ()))
     (%draw-score! st screen x 2 a)
-    (def t (if (%suggesting? st) (%draw-suggested! st screen x 6) 6))
+    (def t0 (if (%suggesting? st) (%draw-suggested! st screen x 6) 6))
+    (def card (%coach-card st))
+    (def t (if (null? card) t0 (%draw-coach! st screen x t0 card)))
     (def think-rows (if (%get st %show-think) (%min 6 (%max 2 (int/ (- bottom t) 3))) 0))
     (when (%get st %show-think)
       (%heading! screen t x "Thinking" (%plain st (%get st %stats)))
@@ -1789,6 +1976,9 @@
 ;   view          the side at the bottom: 0 white, 8 black
 ;   sel targets   the square picked up (or -1) and where it can go
 ;   hint check    the move marked as a hint (or 0); the king in check (or -1)
+;   spot          the square a hint names (or -1)
+;   arrows        (FROM TO KIND)s, KIND hint, better, answer or threat
+;   coach         the coach's card, (HEADING LINES), or () with it off
 ;   promo         the promotion picker's (SQUARE . KIND)s, or ()
 ;   share score standing detail   as the bar and the score panel say them
 ;   title msg input command keys  the panel's title, the message, a move or
@@ -1815,6 +2005,7 @@
     (def start (%counts (%start-pos st)))
     (def a (%assessment st p))
     (%put! st %marked (%hint-shown st))
+    (%put! st %spotted (%spot st))
     (def king
       (fn (_) ((fn (_ k) (if (null? k) -1 k))
                (List find (fn (_ sq) (= (pos-piece p sq) (+ (pos-side p) KING)))
@@ -1834,6 +2025,11 @@
           (pair (lit sel) sel)
           (pair (lit targets) (if (if (< sel 0) #t promo) () (List map move-to (%moves-from st sel))))
           (pair (lit hint) (%get st %marked))
+          (pair (lit spot) (%get st %spotted))
+          (pair (lit arrows)
+            (List append (if (< 0 (%get st %marked)) (list (list (move-from (%get st %marked)) (move-to (%get st %marked)) (lit hint))) ())
+              (%coach-arrows st p)))
+          (pair (lit coach) (%coach-card st))
           (pair (lit check) (if (if (%get st %mark-check) (in-check? p) #f) (king) -1))
           (pair (lit mark-last) (%get st %mark-last))
           (pair (lit mark-moves) (%get st %mark-moves))
@@ -1881,4 +2077,4 @@
 (provide chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
   tui-draw! tui-puzzles! tui-puzzle-lines! tui-work! tui-theme tui-theme-names tui-scored! tui-unscored tui-suggest-wanted
-  tui-suggestion! tui-suggested! tui-view tui-sel tui-cues-take! tui-sound tui-music)
+  tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found! tui-view tui-sel tui-cues-take! tui-sound tui-music)

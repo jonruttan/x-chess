@@ -25,14 +25,16 @@
 (import chess/match match-run)
 (import chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key? tui-draw!
-  tui-puzzles! tui-puzzle-lines! tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested!
+  tui-puzzles! tui-puzzle-lines! tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found!
   tui-view tui-sel tui-cues-take! tui-sound tui-music)
-(import chess/puzzle puzzle-make puzzle-fen puzzle-solution puzzle-title puzzle-rating puzzle-id
+(import chess/puzzle puzzle-make puzzle-fen puzzle-solution puzzle-title puzzle-ask puzzle-idea puzzle-rating puzzle-id
   puzzle-length puzzle-set puzzle-from-csv puzzle-judge puzzle-list-source puzzle-file-source
   puzzle-themes puzzle-mate-in puzzle-has? puzzle-filter puzzle-range puzzle-library puzzle-in? puzzle-lines puzzle-counts puzzle-count
   puzzle-file-lines puzzle-line-id puzzle-parsed puzzle-shuffled puzzle-one)
 (import chess/record record-path record-load record-add! record-solved? record-played? record-best record-unsolved record-score)
 (import chess/settings settings-path settings-load settings-store!)
+(import chess/coach coach-inaccuracy coach-mistake coach-blunder coach-kind-name coach-piece-text coach-line-gain
+  coach-gain-text coach-does coach-verdict coach-verdict-text coach-judge coach-passed coach-threat coach-idea)
 (import chess/daily daily-url daily-path daily-fetch daily-from-text daily-get)
 (import chess/app app-run)
 (import chess/gui gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-square gui-scale)
@@ -62,14 +64,16 @@
   game-pgn player-builtin player-start player-name player-builtin? player-think player-new-game! player-quit!
   match-run tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key? tui-draw!
-  tui-puzzles! tui-puzzle-lines! tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested!
+  tui-puzzles! tui-puzzle-lines! tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found!
   tui-view tui-sel tui-cues-take! tui-sound tui-music sound-voices sound-render sound-make sound-play! sound-close! music-notes music-make music-pump! music-close! music-blocks gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-square gui-scale window-run
-  puzzle-make puzzle-fen puzzle-solution puzzle-title puzzle-rating puzzle-id
+  puzzle-make puzzle-fen puzzle-solution puzzle-title puzzle-ask puzzle-idea puzzle-rating puzzle-id
   puzzle-length puzzle-set puzzle-from-csv puzzle-judge puzzle-list-source puzzle-file-source
   puzzle-themes puzzle-mate-in puzzle-has? puzzle-filter puzzle-range puzzle-library puzzle-in? puzzle-lines puzzle-counts puzzle-count
   puzzle-file-lines puzzle-line-id puzzle-parsed puzzle-shuffled puzzle-one
   record-path record-load record-add! record-solved? record-played? record-best record-unsolved record-score
   settings-path settings-load settings-store!
+  coach-inaccuracy coach-mistake coach-blunder coach-kind-name coach-piece-text coach-line-gain
+  coach-gain-text coach-does coach-verdict coach-verdict-text coach-judge coach-passed coach-threat coach-idea
   daily-url daily-path daily-fetch daily-from-text daily-get
   app-run
   show-board chess-version uci-run uci-think-ms play-run chess-main chess-options

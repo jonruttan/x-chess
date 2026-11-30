@@ -80,6 +80,21 @@
              (#t (first themes))))
     (if (str=? (Vector ref 2 z) "") heading (Str8 append heading ": " (Vector ref 2 z)))))
 
+; What the puzzle asks as it is set, its theme kept for a hint: Mate in
+; 2, else A puzzle, and its name after it when it has one.
+(def puzzle-ask
+  (fn (_ z)
+    (def n (puzzle-mate-in z))
+    (def heading (if (< 0 n) (Str8 append "Mate in " (io-display-to-str n)) "A puzzle"))
+    (if (str=? (Vector ref 2 z) "") heading (Str8 append heading ": " (Vector ref 2 z)))))
+
+; The first rung of a puzzle's hint: its theme, "A fork.", or OTHER when
+; it names none puzzle-ask does not already say.
+(def puzzle-idea
+  (fn (_ z other)
+    (def named (List find (fn (_ t) (not (null? (Assoc find t %headings)))) (puzzle-themes z)))
+    (if (null? named) other (Str8 append (rest (Assoc find named %headings)) "."))))
+
 ; Whether THEMES hold THEME: "" is any puzzle's, and mate any mate's.
 (def %has-theme?
   (fn (_ themes theme)
@@ -376,7 +391,7 @@
     ((fn (_ line) (if (if (eq? line (lit escape)) #t (null? line)) (pair (lit wrong) left) (pair (lit right) (List map move-uci line))))
      (mate-forced q (- k 1) 5000))))
 
-(provide chess/puzzle puzzle-make puzzle-fen puzzle-solution puzzle-title puzzle-rating puzzle-id
+(provide chess/puzzle puzzle-make puzzle-fen puzzle-solution puzzle-title puzzle-ask puzzle-idea puzzle-rating puzzle-id
   puzzle-themes puzzle-mate-in puzzle-has? puzzle-filter puzzle-range puzzle-library
   puzzle-length puzzle-set puzzle-from-csv puzzle-judge puzzle-list-source puzzle-file-source puzzle-in? puzzle-lines
   puzzle-counts puzzle-count puzzle-shuffled puzzle-one puzzle-file-lines puzzle-line-id puzzle-parsed)

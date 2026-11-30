@@ -5,7 +5,8 @@ chess/puzzle: puzzles made for x-chess, the library cut from the lichess
 puzzle database that x-chess ships, and those of any file of that
 database, chosen by its themes and ratings, and whether a move solves
 one.  chess/tui sets them on the board, answers right moves with the
-solution's replies, and coaches a game by the engine's own lines.
+solution's replies, and turns the coach on and off (22-coach has what
+it says).
 tests/puzzles.csv holds lines in the lichess database's form.
 
 ## the set
@@ -223,7 +224,7 @@ The move is Ra8#.  Done (0 of 1 solved): z for the next puzzle.
 No more puzzles: 0 of 1 solved.
 ```
 
-### i shows the solution's move as a hint
+### i climbs to the solution's move: the idea, the piece, then the move
 
 ```chess
 (def st (tui-make (list (pair (lit puzzles) (puzzle-list-source (puzzle-set))))))
@@ -231,9 +232,14 @@ No more puzzles: 0 of 1 solved.
 (spec-keys! st (list "i"))
 (spec-draw! st s)
 (display (spec-rows s (list 28)))
+(newline)
+(spec-keys! st (list "i" "i"))
+(spec-draw! st s)
+(display (spec-rows s (list 28)))
 ```
 ---
 ```output
+Hint: Look for a check.  i again for more.
 Hint: Ra8#
 ```
 
@@ -307,40 +313,30 @@ type or click a move · u back · v turn · i hint · m move now · l analyse ·
 
 ## the coach
 
-### your move judged by the engine's next score against the one its line expected
+### j turns it on and off; the engine's move is said alone, the verdict kept for the coach's card
 
 ```chess
 (def st (tui-make ()))
-(def report
-  (fn (_ score sans)
-    (def p (pos-copy (game-pos (tui-game st))))
-    (def line (List map (fn (_ t) ((fn (_ m) (make! p m) m) (move-parse p t))) sans))
-    (list 9 score 100 1000 (first line) line)))
 (spec-keys! st (list "j"))
-(def on (tui-message! st ""))
+(def on (spec-view-of st (lit msg)))
 (spec-keys! st (list "e" "4" (lit enter)))
-(tui-engine-played! st (move-parse (game-pos (tui-game st)) "e5") (report 20 (list "e5" "Nf3")))
-(spec-keys! st (list "a" "3" (lit enter)))
-(tui-engine-played! st (move-parse (game-pos (tui-game st)) "Nc6") (report 200 (list "Nc6" "Nf3")))
+(tui-engine-played! st (move-parse (game-pos (tui-game st)) "e5"))
 (def s (Screen make 30 100))
 (spec-draw! st s)
 (display (spec-rows s (list 0 28)))
 (newline)
-(spec-keys! st (list "N" "f" "3" (lit enter)))
-(tui-engine-played! st (move-parse (game-pos (tui-game st)) "Nf6") (report 190 (list "Nf6")))
-(spec-draw! st s)
-(display (spec-rows s (list 28)))
+(display on)
 (newline)
 (spec-keys! st (list "j"))
 (spec-draw! st s)
-(display (spec-rows s (list 28)))
+(write (list (spec-view-of st (lit msg)) (spec-view-of st (lit coach))))
 ```
 ---
 ```output
    ●  x-chess (Black)                                         Playing x-chess · 5 s a move · coached
-A mistake: Nf3 was better.  x-chess plays Nc6
-Best.  x-chess plays Nf6
-The coach is off.
+x-chess plays e5
+The coach judges your moves and warns of threats: j stops.
+("The coach is off." ())
 ```
 
 

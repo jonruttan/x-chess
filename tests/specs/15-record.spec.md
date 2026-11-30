@@ -265,7 +265,7 @@ Mate in 1: The back rank: White to move.  Solved before in 0.9 s.
 ```
 ---
 ```output
-A sacrifice: the lichess puzzle of the day: White to move.  Solved before in 1:01.
+A puzzle: the lichess puzzle of the day: White to move.  Solved before in 1:01.
 You have solved today's puzzle, u52YY, rated 1868.
 ```
 
