@@ -19,8 +19,22 @@
 (module chess/music)
 
 (import x/sys/file)
+(import x/sys/gc)
 (import x/audio/mixer)
 (import x/core/doors str-byte-ref str-make char->int int& int>> int<< int/ int% io-display-to-str)
+
+; x collects only when asked.  A loop here that makes objects on each step
+; collects for itself once it has run a quarter of a second, the window's
+; own pace (chess/window %collect!).  %tidier makes a loop's check, called
+; on each step: it keeps the clock at the loop's start, or at its last
+; collect.  The clock is the CPU time in microseconds Sys clock reads, its
+; door bound once here, since Sys clock fetches it on every call.
+(def %quarter 250000)
+(def %now (prim-ref (lit sys) (lit clock)))
+(def %tidier
+  (fn (_)
+    (def last (%now))
+    (fn (_) (when (< %quarter (- (%now) last)) (do (Heap collect) (set! last (%now)))))))
 
 ; --- reading a score ----------------------------------------------------------------
 
@@ -39,8 +53,10 @@
 ; CHANNEL KEY), (TICK pedal CHANNEL DOWN?).
 (def %track
   (fn (_ s i end)
+    (def tidy! (%tidier))
     (def go
       (fn (self i tick status acc)
+        (tidy!)
         (if (not (< i end)) (List reverse acc)
           ((fn (_ d)
              (def t (+ tick (first d)))
@@ -170,8 +186,10 @@
     (def ms (fn (_ t) (%ms-at tempos ppq t)))
     ; held: the notes sounding; down: the channels whose pedal is down;
     ; let: the notes let go while it is
+    (def tidy! (%tidier))
     (def go
       (fn (self evs held down let acc)
+        (tidy!)
         (if (null? evs)
           ((fn (self lst acc) (if (null? lst) acc (self (rest lst) (pair (list (%third (first lst)) 400 (first (rest (first lst))) (%fourth (first lst))) acc))))
            let acc)
@@ -269,8 +287,10 @@
          (Vector set! 5 (+ now (int/ (* %gap %rate) 1000)) v))
        (int% (+ 1 (Vector ref 3 v)) (List length %pieces))))
     (def frame (fn (_ n) (+ (Vector ref 5 v) (int/ (* (first n) %rate) 1000))))
+    (def tidy! (%tidier))
     (def go
       (fn (self ns)
+        (tidy!)
         (if (if (null? ns) #f (not (< now (frame (first ns)))))
           (do (Mixer play! m ((fn (_ n) (%voices (List ref 1 n) (List ref 2 n) (List ref 3 n))) (first ns)) 0 100)
               (self (rest ns)))
@@ -288,13 +308,14 @@
   (fn (_ v loud)
     (unless (null? v)
       (do (Mixer gain! (Vector ref 2 v) (if (eq? loud (lit soft)) 30 70))
-          (%fill! v)))))
+          (%fill! v (%tidier))))))
 
 (def %fill!
-  (fn (self v)
+  (fn (self v tidy!)
+    (tidy!)
     (when (< ((Vector ref 0 v) audio-queued (Vector ref 1 v)) %ahead)
       (do ((Vector ref 0 v) audio-put! (Vector ref 1 v) (Mixer block! (Vector ref 2 v)) (* 4 %block))
-          (self v)))))
+          (self v tidy!)))))
 
 ; The first MS of NOTES rendered as the window plays them, F called with
 ; each block's frames, 4 x %block bytes of a region: the blocks rendered.
@@ -315,7 +336,8 @@
         ((fn (_ l) (Vector set! 0 l left) (if (null? l) () (int/ (* (first (first l)) %rate) 1000))) (go (Vector ref 0 left))))
       0)
     (def n (int/ (int/ (* ms %rate) 1000) %block))
-    (List for-each (fn (_ i) (f (Mixer block! m))) (List range 0 n))
+    (def tidy! (%tidier))
+    ((fn (self i) (when (< i n) (do (tidy!) (f (Mixer block! m)) (self (+ i 1))))) 0)
     n))
 
 (def music-close!
