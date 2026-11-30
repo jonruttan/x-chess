@@ -8,7 +8,7 @@ Universal Chess Interface for chess GUIs and other engines.
 
     x -l chess -- [--white|--black|--both] [--fen FEN] [--time SECONDS] [--depth N] [--think] [--engine CMD] [--line] [--letters] [--coach]
                   [--board wood|marble|slate|green|blue|grey|diagram|ascii] [--book FILE|--no-book] [--window | --web [--listen ADDRESS[:PORT]]]
-                  [--sound off|soft|full] [--music off|soft|full] [--clock M+S|off]
+                  [--sound off|soft|full] [--music off|on] [--music-volume PERCENT] [--clock M+S|off]
     x -l chess -- --puzzle | --puzzles FILE [--theme THEME] [--rating LOW-HIGH] [--unsolved] [--random|--one]
     x -l chess -- --uci
     x -l chess -- --perft N [--fen FEN]
@@ -114,7 +114,7 @@ clocks.  Off a clock it thinks its time a move (`--time`, the settings).
 ## Settings kept
 
 What the settings box, the board box and the puzzles box choose is kept
-between runs: the side you play, the engine's time, the clock, the sound, the coach,
+between runs: the side you play, the engine's time, the clock, the sound, the music and its volume, the coach,
 suggested moves, everything in the board box, the order puzzles are set
 in and whether those solved are passed over.  Each is stored when it is
 changed, in a box or by the key or command that shares its toggle (`j`,
@@ -180,9 +180,10 @@ and the settings change it (h).
 Music plays under the game: the aria of Bach's Goldberg Variations,
 Satie's first Gymnopédie and Chopin's Nocturne Op. 9 No. 2, one after
 another, read from the Mutopia Project's MIDI files in
-`lib/chess/music/` and played on the same synthesizer.  `--music off`,
-`soft` (the default) or `full` says how loud, and the settings change
-it (k).
+`lib/chess/music/` and played on the same synthesizer.  It is off
+unless asked for: `--music on`, or k in the settings.  `--music-volume`
+says how loud, 0 to 100 (30 unless asked), and the settings' - and +
+step it by ten while it plays.
 
 ## The score
 

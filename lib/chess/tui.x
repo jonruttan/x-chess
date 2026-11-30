@@ -99,7 +99,7 @@
 (def %mark-check 51)  ; whether a king in check is marked
 (def %mark-moves 52)  ; whether where a piece picked up can go is marked
 (def %slide 53)       ; how a move slides in a window: one of %slides
-(def %music 54)      ; how loud the window plays its music: off, soft or full
+(def %music 54)       ; whether the window plays its music
 (def %judge 55)       ; your move being judged: see %judge-next, or ()
 (def %verdict 56)     ; the coach on your last move: (VERDICT LINES ARROWS), or ()
 (def %threat 57)      ; (FEN . THREAT), THREAT as coach-threat answers it, for the position it was looked for in
@@ -108,12 +108,17 @@
 (def %timer 60)       ; the game's clock, as chess/clock makes it, or ()
 (def %fell 61)        ; the game lost or drawn on time, (RESULT . REASON), or ()
 (def %ticked 62)      ; (AT . TEXT): when the clocks were last read and what they showed
-(def %slots 63)
+(def %volume 63)      ; how loud the music plays: the mixer's gain, a percent, one of %volumes
+(def %slots 64)
 
 (def %get (fn (_ st i) (Vector ref i st)))
 (def %max (fn (_ a b) (if (< a b) b a)))
 (def %min (fn (_ a b) (if (< a b) a b)))
 (def %put! (fn (_ st i v) (Vector set! i v st)))
+
+; How loud the music can play, the mixer's gain in percent: 0 to 100,
+; stepped by tens in the settings.
+(def tui-volume? (fn (_ v) (if (number? v) (if (< v 0) #f (< v 101)) #f)))
 
 ; The settings kept between runs, each (NAME OK? VALUE): OK? whether a
 ; stored value will do, VALUE the state's.  A setting is read in tui-make
@@ -127,14 +132,15 @@
         (list (lit suggest) boolean? (fn (_ st) (%get st %suggest)))
         (list (lit order) (fn (_ v) (not (null? (Assoc find v %orders)))) (fn (_ st) (%get st %order)))
         (list (lit skip) boolean? (fn (_ st) (%get st %skip)))
-        (list (lit sound) (fn (_ v) (List includes? v %sounds)) (fn (_ st) (%get st %sound)))
+        (list (lit sound) (fn (_ v) (List includes? (%loudness v) %sounds)) (fn (_ st) (%get st %sound)))
         (list (lit coords) boolean? (fn (_ st) (%get st %coords)))
         (list (lit mark-last) boolean? (fn (_ st) (%get st %mark-last)))
         (list (lit mark-check) boolean? (fn (_ st) (%get st %mark-check)))
         (list (lit mark-moves) boolean? (fn (_ st) (%get st %mark-moves)))
         (list (lit letters) boolean? (fn (_ st) (%get st %letters)))
         (list (lit slide) (fn (_ v) (not (null? (Assoc find v %slides)))) (fn (_ st) (%get st %slide)))
-        (list (lit music) (fn (_ v) (List includes? v %sounds)) (fn (_ st) (%get st %music)))
+        (list (lit music) boolean? (fn (_ st) (%get st %music)))
+        (list (lit music-volume) tui-volume? (fn (_ st) (%get st %volume)))
         (list (lit clock) (fn (_ v) (if (eq? v #f) #t (if (str? v) (not (null? (clock-control v))) #f)))
               (fn (_ st) ((fn (_ c) (if c (clock-control-text c) #f)) (%get st %control))))))
 
@@ -185,8 +191,9 @@
     (%put! st %coach (pick (lit coach) #f))
     (%put! st %choose #f)
     (%put! st %settings #f)
-    (%put! st %sound (pick (lit sound) (lit full)))
-    (%put! st %music (pick (lit music) (lit soft)))
+    (%put! st %sound (%loudness (pick (lit sound) (lit full))))
+    (%put! st %music (pick (lit music) #f))
+    (%put! st %volume (pick (lit music-volume) 30))
     (%put! st %cues ())
     (%put! st %board-box #f)
     (%put! st %coords (pick (lit coords) #t))
@@ -227,6 +234,7 @@
 
 (def tui-sound (fn (_ st) (%get st %sound)))
 (def tui-music (fn (_ st) (%get st %music)))
+(def tui-music-volume (fn (_ st) (%get st %volume)))
 
 ; M played in game G, its cue said: a check, a castle, a capture or a
 ; move.
@@ -1107,7 +1115,8 @@
 ; KEY pressed with the settings shown: w b a the side you play, a time's
 ; key the engine's time, c the next clock and (clock M+S) that one, v j t
 ; s l as in the game, o the board box, h the sound and (sound S) that
-; one; any other closes the box.
+; one, k the music on or off, - and + (or =) its volume a step down or
+; up; any other closes the box.
 (def %settings-key!
   (fn (_ st key)
     (def time (if (str? key) (List find (fn (_ t) (str=? (first t) key)) %times) ()))
@@ -1126,13 +1135,21 @@
       ((%is? key "o") (%put! st %board-box #t))
       ((%is? key "h") (do (%put! st %sound (%next-of %sounds (%get st %sound))) (%store! st (lit sound))))
       ((if (pair? key) (eq? (first key) (lit sound)) #f) (do (%put! st %sound (List ref 1 key)) (%store! st (lit sound))))
-      ((%is? key "k") (do (%put! st %music (%next-of %sounds (%get st %music))) (%store! st (lit music))))
-      ((if (pair? key) (eq? (first key) (lit music)) #f) (do (%put! st %music (List ref 1 key)) (%store! st (lit music))))
+      ((%is? key "k") (%set! st %music (lit music) (not (%get st %music))))
+      ((%is? key "-") (%volume-step! st -10))
+      ((if (%is? key "+") #t (%is? key "=")) (%volume-step! st 10))
       (#t (%put! st %settings #f)))))
 
 ; How loud the window's sounds are, and each as said.
 (def %sounds (list (lit off) (lit soft) (lit full)))
 (def %sound-name (fn (_ s) (match ((eq? s (lit off)) "off") ((eq? s (lit soft)) "soft") (#t "full"))))
+
+; A loudness as stored: the settings file reads off as #f.
+(def %loudness (fn (_ v) (if (eq? v #f) (lit off) v)))
+
+; The music's volume a step of BY up or down, held to 0 to 100.
+(def %volume-step!
+  (fn (_ st by) (%set! st %volume (lit music-volume) (%max 0 (%min 100 (+ (%get st %volume) by))))))
 
 ; The one after X in XS, round to the first.
 (def %next-of
@@ -1172,9 +1189,12 @@
           (%pills-item (Str8 append "h        sound in a window: " (%sound-name (%get st %sound)))
             "Sound"
             (List map (fn (_ s) (list (%sound-name s) (list (lit sound) s) (eq? s (%get st %sound)))) %sounds))
-          (%pills-item (Str8 append "k        music in a window: " (%sound-name (%get st %music)))
-            "Music"
-            (List map (fn (_ s) (list (%sound-name s) (list (lit music) s) (eq? s (%get st %music)))) %sounds))
+          (%toggle-item "k" "music in a window" "Music" (%get st %music))
+          ((fn (_ vol)
+             (%pills-item (Str8 append "- +      the music's volume: " vol)
+               (Str8 append "Music volume " vol)
+               (list (list "-" "-" #f) (list "+" "+" #f))))
+           (Str8 append (io-display-to-str (%get st %volume)) "%"))
           (%toggle-item "j" "the coach" "The coach" (%get st %coach))
           (%toggle-item "t" "the engine's thinking shown" "The engine's thinking" (%get st %show-think))
           (%toggle-item "s" "suggested moves" "Suggested moves" (%get st %suggest))
@@ -2294,5 +2314,5 @@
 (provide chess/tui tui-make tui-game tui-quit? tui-engine tui-depth tui-ms tui-slide-ms tui-analysing? tui-message!
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
   tui-draw! tui-puzzles! tui-puzzle-lines! tui-work! tui-theme tui-theme-names tui-scored! tui-unscored tui-suggest-wanted
-  tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found! tui-view tui-sel tui-cues-take! tui-sound tui-music
+  tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found! tui-view tui-sel tui-cues-take! tui-sound tui-music tui-music-volume tui-volume?
   tui-tick! tui-fell? tui-think-ms tui-think-times tui-pace)
