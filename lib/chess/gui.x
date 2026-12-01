@@ -60,8 +60,8 @@
 (def %score-w 240)
 
 (def %buttons
-  (list (list "New" "n") (list "Take back" "u") (list "Settings" ",") (list "Hint" "i")
-        (list "Move now" "m") (list "Suggest" "s") (list "Puzzles" "z") (list "Keys" "?")))
+  (list (list "New" "n") (list "Take back" "u") (list "Menu" (lit menu)) (list "Hint" "i")
+        (list "Move now" "m") (list "Suggest" "s") (list "Puzzles" "z") (list "Help" "?")))
 
 ; --- colours ------------------------------------------------------------------------
 
@@ -1178,8 +1178,8 @@
             (def bt (List ref i %buttons))
             (def xy (%button-xy i))
             (when clear (%fill! g c (- (first xy) 1) (- (rest xy) 1) (+ %button-w 2) (+ %button-h 2) %bg))
-            (button! (first xy) (rest xy) %button-w %button-h (if (str=? (List ref 1 bt) "m") m-label (first bt))
-              (if (str=? (List ref 1 bt) "s") (%view-of v (lit suggesting)) #f) (equal? hover (List ref 1 bt)) #t))
+            (button! (first xy) (rest xy) %button-w %button-h (if (equal? (List ref 1 bt) "m") m-label (first bt))
+              (if (equal? (List ref 1 bt) "s") (%view-of v (lit suggesting)) #f) (equal? hover (List ref 1 bt)) #t))
           (List range 0 (List length %buttons)))
         ; the steps through the game
         (List for-each
@@ -1333,15 +1333,15 @@
         "or type one (e4, Nf3, O-O, e7e8q) and press Enter."
         "Promote: click one of the four pieces shown down the file."
         "Click a move in the list to look back at it; the arrows by"
-        "MOVES step back and forward.  Settings: your side, the engine's"
-        "time, the coach, thinking, suggestions and analysis."
+        "MOVES step back and forward.  Menu, or Esc, reaches every"
+        "command: the game, the board, the engine, the coach and more."
         ""
         "u    take back          n         new game"
         "v    turn the board     w         play the other side"
         "i    hint               m         the engine moves now"
         "s    suggested moves    t         show or hide thinking"
         "l    analyse            j         the coach, on or off"
-        "z    puzzles            ,         settings"
+        "z    puzzles            Esc       the menu"
         "[ ]  back, forward      Home End  first, last"
         "q    quit"
         ""
