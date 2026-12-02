@@ -28,7 +28,7 @@ back a box; an entry that acts on the game shuts them all.
 ```
 ---
 ```output
-("Menu" "" "g        the game" "b        the board" "e        the engine" "c        the coach" "p        puzzles" "s        sound" "h        help" "" "Esc: back")
+("Menu" "" "g        the game" "b        the board" "e        the engine" "c        the coach" "p        puzzles" "s        sound" "h        help" "" "Esc: back · ?: what this box is for")
 "Game"
 "Menu"
 ()
@@ -77,7 +77,7 @@ m        the engine moves now
 f        set up a position...
 p        save the game...
 
-Esc: back
+Esc: back · ?: what this box is for
 Engine
 
 1 2 5 0  the engine thinks 5 s
@@ -85,14 +85,14 @@ t        the engine's thinking shown: on
 d        how deep it looks...
 e        play another engine... (x-chess)
 
-Esc: back
+Esc: back · ?: what this box is for
 Coach
 
 j        the coach: off
 s        suggested moves: off
 i        a hint
 
-Esc: back
+Esc: back · ?: what this box is for
 Puzzles
 
 z        choose puzzles
@@ -100,19 +100,23 @@ d        the puzzle of the day
 t        puzzles on a theme...
 f        puzzles from a file...
 
-Esc: back
+Esc: back · ?: what this box is for
 Sound
 
 h        sound in a window: full
 k        music in a window: off
 - +      the music's volume: 30%
 
-Esc: back
+Esc: back · ?: what this box is for
 Help
 
-?        the keys
+m        moving
+p        the panel
+c        the coach
+z        puzzles
+k        the keys
 
-Esc: back
+Esc: back · ?: what this box is for
 ```
 
 ### an entry ending "..." puts the command line up, filled in

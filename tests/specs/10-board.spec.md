@@ -23,7 +23,7 @@ PRESS?), the columns and rows counted from 1 as a terminal reports them.
 1    ♜      ♞      ♝      ♛      ♚      ♝      ♞      ♜
      a      b      c      d      e      f      g      h
    ○  You (White)
-type or click a move · u back · v turn · i hint · m move now · l analyse · z puzzles · ? keys · q qu
+type or click a move · u back · v turn · i hint · m move now · l analyse · z puzzles · ? help · q qu
 ```
 
 ### a smaller terminal takes squares of 3 by 1, letters drawn with p
@@ -255,12 +255,12 @@ Promote to: click a piece, or q queen, r rook, b bishop, n knight
 (def s (Screen make 30 100))
 (tui-key! st "?")
 (spec-draw! st s)
-(display (spec-rows s (list 7 8)))
+(display (spec-rows s (list 12 13)))
 ```
 ---
 ```output
                       Promote: b7b8q, or b8=Q in SAN; r b n for the others;
-6                     clicked, pick one of the four shown down the file.
+                      clicked, pick one of the four shown down the file.
 ```
 
 ### a click off the picker makes no promotion
@@ -396,7 +396,7 @@ x-chess plays Nf6
 (write (list timed fen (spec-rows s (list 28))))
 ```
 ---
-    ("   ●  x-chess (Black)                                         Playing x-chess · 2 s a move\nThe engine thinks 2 s." "8/8/8/8/8/8/k7/4K3 w - - 0 1" "No such command: zz.  ? lists them.")
+    ("   ●  x-chess (Black)                                         Playing x-chess · 2 s a move\nThe engine thinks 2 s." "8/8/8/8/8/8/k7/4K3 w - - 0 1" "No such command: zz.  Esc reaches every command.")
 
 ### q leaves, as does ctrl-c
 

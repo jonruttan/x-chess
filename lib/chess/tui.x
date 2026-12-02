@@ -115,7 +115,8 @@
 (def %notes 65)       ; the notes on the openings, read as the table is: unread or an alist
 (def %opening 66)     ; (KEY . OPENING), the game's opening as openings-of answers it, for the game KEY names
 (def %said 67)        ; the terms whose meanings were said this game
-(def %slots 68)
+(def %page 68)        ; the help page shown, from 0
+(def %slots 69)
 
 (def %get (fn (_ st i) (Vector ref i st)))
 (def %max (fn (_ a b) (if (< a b) b a)))
@@ -189,6 +190,7 @@
     (%put! st %quit #f)
     (%put! st %stats "")
     (%put! st %boxes ())
+    (%put! st %page 0)
     (%put! st %cursor-on #f)
     (%put! st %hint 0)
     (%put! st %marked 0)
@@ -515,10 +517,10 @@
 
 (def %suggest!
   (fn (_ st)
-    (if (not (null? (%get st %puzzle))) (%put! st %msg "In a puzzle: i shows a hint, m the move.")
+    (if (not (null? (%get st %puzzle))) (%put! st %msg "In a puzzle: {i} shows a hint, {m} the move.")
       (do (%put! st %suggest (not (%get st %suggest)))
           (%store! st (lit suggest))
-          (%put! st %msg (if (%get st %suggest) "The engine suggests your moves: s stops." "Suggestions are off."))))))
+          (%put! st %msg (if (%get st %suggest) "The engine suggests your moves: {s} stops." "Suggestions are off."))))))
 
 ; When suggestions are wanted: (P . MOVES), P the game's position and
 ; MOVES those suggested so far, which the next search passes over.
@@ -826,7 +828,7 @@
                      ((= n 2) (Str8 append (coach-piece-text p (move-from m)) "."))
                      ((null? z) (coach-idea p (List ref 1 best) (List ref 2 best)))
                      (#t (puzzle-idea z (coach-idea p (List ref 1 best) (List ref 2 best)))))
-              (if (= n 3) "" "  i again for more."))))))))
+              (if (= n 3) "" "  {i} again for more."))))))))
 
 ; The square the hint ladder marks in the position shown, or -1.
 (def %spot
@@ -849,7 +851,7 @@
                        ((eq? (%get st %human) (lit both)) (lit win))
                        ((eq? (%get st %human) (lit white)) (if (str=? (first r) "1-0") (lit win) (lit loss)))
                        (#t (if (str=? (first r) "0-1") (lit win) (lit loss))))))
-    (%put! st %msg (Str8 append (%over-text r) ".  n starts a new game, u takes a move back."))))
+    (%put! st %msg (Str8 append (%over-text r) ".  {n} starts a new game, {u} takes a move back."))))
 
 ; Result R, (RESULT . REASON), as said: White wins by checkmate, Black
 ; wins on time, Drawn on time against a lone king.
@@ -1331,9 +1333,9 @@
 ; --- the boxes and the menu ----------------------------------------------------------
 ;
 ; The boxes open over the board are a stack, the one shown first: help
-; (the keys), choose (the puzzles), settings, board, and the menu's
-; boxes, menu and its sections game, engine, coach, puzzles, sound and
-; helps.  Escape, or a key a box does not take, goes back a box; what
+; (its pages), about (what the box under it is for), choose (the
+; puzzles), settings, board, and the menu's boxes, menu and its sections
+; game, engine, coach, puzzles, sound and helps.  Escape, or a key a box does not take, goes back a box; what
 ; leaves for the game, a puzzle chosen or a menu's entry acted on, shuts
 ; them all.
 
@@ -1357,7 +1359,8 @@
     (list (Str8 append (Str8 pad-right 9 #\space key) label) (%capital label) key (list (list key key #f)))))
 
 ; Each menu box's entries, (KEY KIND ARG): KIND open (the box ARG), set
-; (a setting, as the settings box takes KEY; the box stays), act (the
+; (a setting, as the settings box takes KEY; the box stays), page (the
+; help open at page ARG, over the menu), act (the
 ; key as on the board, the boxes shut), text (the command line put up
 ; with ARG, (COMMAND SAY)) or do (ARG, a function of the state, the boxes
 ; shut).  A KEY that is a symbol stands for the keys (KEY VALUE) the
@@ -1381,7 +1384,8 @@
               (list "f" (lit text) (list "puzzles " "Type a lichess puzzle file, then a theme and a rating range if you like.")))
         (list (lit sound) (list "h" (lit set) ()) (list (lit sound) (lit set) ()) (list "k" (lit set) ())
               (list "-" (lit set) ()) (list "+" (lit set) ()) (list "=" (lit set) ()))
-        (list (lit helps) (list "?" (lit act) ()))))
+        (list (lit helps) (list "m" (lit page) 0) (list "p" (lit page) 1) (list "c" (lit page) 2) (list "z" (lit page) 3)
+              (list "k" (lit page) 4))))
 
 ; The entry KEY makes in the menu box shown, or ().
 (def %menu-entry
@@ -1391,7 +1395,7 @@
          (List find (fn (_ e) (if (str? (first e)) (%is? key (first e)) (if (pair? key) (eq? (first key) (first e)) #f))) (rest m))))
      (List find (fn (_ m) (eq? (first m) (%box st))) %menus))))
 
-; What KEY does in the menu box shown: open, set, act, text, do, or ().
+; What KEY does in the menu box shown: open, set, page, act, text, do, or ().
 (def %menu-kind (fn (_ st key) ((fn (_ e) (if (null? e) () (List ref 1 e))) (%menu-entry st key))))
 
 ; KEY pressed with a menu box shown.
@@ -1403,12 +1407,13 @@
     (match
       ((eq? kind (lit open)) (%open! st arg))
       ((eq? kind (lit set)) (%settings-key! st key))
+      ((eq? kind (lit page)) (do (%put! st %page arg) (%open! st (lit help))))
       ((eq? kind (lit act)) (do (%shut! st) (%key! st key)))
       ((eq? kind (lit text)) (do (%shut! st) (%put! st %command (first arg)) (%put! st %msg (List ref 1 arg))))
       ((eq? kind (lit do)) (do (%shut! st) (arg st)))
       (#t (%back! st)))))
 
-(def %menu-foot (list (%line-item "") (%line-item "Esc: back")))
+(def %menu-foot (list (%line-item "") (%line-item "Esc: back · ?: what this box is for")))
 
 ; The items of menu box B.
 (def %menu-items
@@ -1437,15 +1442,16 @@
                                 (%entry "f" "puzzles from a file..."))))
       ((eq? b (lit sound))
         (titled "Sound" (list (%sound-item st) (%toggle-item "k" "music in a window" "Music" (%get st %music)) (%volume-item st))))
-      (#t (titled "Help" (list (%entry "?" "the keys")))))))
+      (#t (titled "Help" (list (%entry "m" "moving") (%entry "p" "the panel") (%entry "c" "the coach")
+                              (%entry "z" "puzzles") (%entry "k" "the keys")))))))
 
-; The items of the box shown, or () for none (or the keys, which each
-; front end has its own of).
+; The items of the box shown, as a terminal shows them, or () for none.
 (def %box-items
   (fn (_ st)
     (def b (%box st))
     (match ((null? b) ())
-           ((eq? b (lit help)) ())
+           ((eq? b (lit help)) (%help-items st (lit terminal)))
+           ((eq? b (lit about)) (%about-items st))
            ((eq? b (lit choose)) (%choice-items st))
            ((eq? b (lit board)) (%board-items st))
            ((eq? b (lit settings)) (%settings-items st))
@@ -1501,7 +1507,7 @@
       ((eq? (first verdict) (lit wrong))
         (do (%pz! st 5 #t) (%cue! st (lit illegal))
             (%put! st %sel -1) (%put! st %input "")
-            (%put! st %msg (Str8 append "Not " (move-san p m) ": try again.  i shows a hint, m the move."))))
+            (%put! st %msg (Str8 append "Not " (move-san p m) ": try again.  {i} shows a hint, {m} the move."))))
       ((eq? (first verdict) (lit solved)) (%solved! st m lead))
       (#t (%right! st m lead (rest verdict))))))
 
@@ -1648,10 +1654,13 @@
     (match
       ((not (null? (%get st %command))) (%command-key! st key))
       ((eq? key (lit menu)) (%open! st (lit menu)))
+      ((eq? (%box st) (lit about)) (%back! st))
+      ; ? with a box open says what the box is for
+      ((if (%is? key "?") (%boxed? st) #f) (%open! st (lit about)))
       ((eq? (%box st) (lit choose)) (%choose-key! st key))
       ((eq? (%box st) (lit board)) (%board-key! st key))
       ((eq? (%box st) (lit settings)) (%settings-key! st key))
-      ((eq? (%box st) (lit help)) (%back! st))
+      ((eq? (%box st) (lit help)) (%help-key! st key))
       ((%boxed? st) (%menu-key! st key))
       ((not (null? (%get st %promo))) (%promo-key! st key))
       ((if (pair? key) (eq? (first key) (lit square)) #f) (%square-key! st (List ref 1 key)))
@@ -1679,7 +1688,7 @@
       ((%is? key "?") (%open! st (lit help)))
       ((%is? key ",") (%open! st (lit settings)))
       ((if (pair? key) (eq? (first key) (lit ply)) #f) (%review! st (- (List ref 1 key) (%review-at st))))
-      ((%is? key "u") (if (null? (%get st %puzzle)) (%undo! st) (%put! st %msg "In a puzzle: z goes on to the next one.")))
+      ((%is? key "u") (if (null? (%get st %puzzle)) (%undo! st) (%put! st %msg "In a puzzle: {z} goes on to the next one.")))
       ((%is? key "n") (%new-game! st ()))
       ((%is? key "v") (%put! st %view (- 8 (%get st %view))))
       ((%is? key "w") (%swap! st))
@@ -1805,7 +1814,7 @@
             (do (File write-all arg (game-pgn (%get st %game) (%pgn-tags st)
                                       ((fn (_ r) (if (null? r) "*" (first r))) (%result st))))
                 (%put! st %msg (Str8 append "Saved to " arg "."))))))
-      (#t (%put! st %msg (Str8 append "No such command: " cmd ".  ? lists them."))))))
+      (#t (%put! st %msg (Str8 append "No such command: " cmd ".  {menu} reaches every command."))))))
 
 ; --- drawing -----------------------------------------------------------------------
 ;
@@ -2301,29 +2310,194 @@
   (fn (_ m ply-shown)
     (Style make (if (if (< 0 (rest m)) (= (rest m) ply-shown) #f) (list (lit reverse)) ()) () ())))
 
-(def %help-lines
-  (list "Moves: type one (e4, Nf3, O-O, e7e8q) then Enter,"
-        "or click a piece then its square, or the arrows and Enter."
-        "Promote: b7b8q, or b8=Q in SAN; r b n for the others;"
-        "clicked, pick one of the four shown down the file."
-        ""
-        "u      take back          n  new game"
-        "v      turn the board     w  play the other side"
-        "i      hint               m  the engine moves now"
-        "l      analyse            t  show or hide thinking"
-        "z      puzzles            j  the coach, on or off"
-        "s      suggested moves    ,  settings   Esc  the menu"
-        "[ ]    back, forward      Home End  first, last"
-        "p      letters or figures q  quit"
-        ""
-        ":fen FEN   :time S   :depth N   :engine CMD"
-        ":save FILE   :white   :black   :both   :new   :clock M+S"
-        ":puzzle [THEME]   :puzzles FILE [THEME] [LOW-HIGH]"
-        ":coach   :suggest   :board [wood|marble|slate|green|blue|grey|ascii]"
-        ""
-        "Any key closes this."))
+; --- help --------------------------------------------------------------------------
+;
+; The help box shows a page at a time, (TITLE LINES), paged with < and >.
+; The keys page is each front end's own: a window's leaves out q and the
+; : commands, which its menu reaches.
 
-(def %draw-help! (fn (_ st screen) (%draw-box! st screen 62 %help-lines)))
+(def %keys-both
+  (list "u      take back           n         new game"
+        "v      turn the board      w         play the other side"
+        "i      hint                m         the engine moves now"
+        "l      analyse             t         show or hide thinking"
+        "z      puzzles             j         the coach, on or off"
+        "s      suggested moves     ,         settings"
+        "[ ]    back, forward       Home End  first, last"
+        "p      letters or figures  Esc       the menu"))
+
+(def %keys-terminal
+  (List append %keys-both
+    (list "q      quit"
+          ""
+          ":fen FEN   :time S   :depth N   :engine CMD"
+          ":save FILE   :white   :black   :both   :new   :clock M+S"
+          ":puzzle [THEME]   :puzzles FILE [THEME] [LOW-HIGH]"
+          ":coach   :suggest   :board [wood|marble|slate|green|blue|grey|ascii]"
+          ""
+          "? with a box open says what the box is for.")))
+
+(def %keys-window
+  (List append %keys-both
+    (list ""
+          "The buttons do as their keys do; a button's tip, held"
+          "under the pointer, names its key.  ? or F1 with a box"
+          "open says what the box is for.")))
+
+(def %help-pages
+  (list (list "Moving"
+          (list "Type a move and press Enter: e4, Nf3, O-O, e7e8q."
+                "Or click a piece, then its square; in a window, drag it."
+                "Promote: b7b8q, or b8=Q in SAN; r b n for the others;"
+                "clicked, pick one of the four shown down the file."
+                ""
+                "u takes a move back and n starts a new game; w plays"
+                "the other side, v turns the board."
+                "[ and ] step back and forward through the game, Home"
+                "and End to its first and last move; a move clicked in"
+                "the list is looked back at.  End comes back to play."))
+        (list "The panel"
+          (list "Beside the board, from the top:"
+                "the game: who is to move, and what was just said;"
+                "SCORE: who stands better, in pawns, + for White, and"
+                "the bar beside the board, White's share of the game;"
+                "SUGGESTED (s): the engine's best moves for you;"
+                "COACH (j): what your last move did, and any threat;"
+                "ENGINE (t): what the engine is thinking, its lines;"
+                "MOVES: the game's moves, each one to look back at."))
+        (list "The coach"
+          (list "With the coach on (j), each move of yours is judged"
+                "against the engine's best: a slip, a mistake or a"
+                "blunder is named, with the move that was better."
+                "It warns of a threat: a fork, a pin, a skewer, a mate."
+                "A term is explained the first time it comes up."
+                "While the game is in the book it names the opening,"
+                "and says a word on its family."
+                ""
+                "i is a hint: the idea first, then the piece, then the"
+                "move, each time i is pressed again."))
+        (list "Puzzles"
+          (list "z chooses puzzles: a theme's key starts them; < and >"
+                "choose the rating, o the order, u the solved ones."
+                "Play the moves that win; the other side answers."
+                "i is a hint, m shows the move, z goes on to the next"
+                "puzzle and n leaves them."
+                ""
+                "The menu's Puzzles box has lichess's puzzle of the"
+                "day, puzzles on a theme by name, and puzzles from a"
+                "lichess puzzle file of your own."))
+        (list "Keys" ())))
+
+; Page I's lines, for FRONT, terminal or window.
+(def %page-lines
+  (fn (_ i front)
+    (if (= i 4) (if (eq? front (lit window)) %keys-window %keys-terminal) (List ref 1 (List ref i %help-pages)))))
+
+; The help box's items for FRONT: the page, a title over it, a foot that
+; says which page and pills that turn it.
+(def %help-items
+  (fn (_ st front)
+    (def i (%get st %page))
+    (def at (Str8 append "page " (io-display-to-str (+ i 1)) " of " (io-display-to-str (List length %help-pages))))
+    (List append
+      (list (%line-item (Str8 append "Help: " (first (List ref i %help-pages)))) (%line-item ""))
+      (List map (fn (_ l) (%line-item l)) (%page-lines i front))
+      (list (%line-item "")
+            (%pills-item (Str8 append "< >    " at " · Esc: back") (Str8 append (%capital at) " · Esc: back")
+              (list (list "<" "<" #f) (list ">" ">" #f)))))))
+
+; KEY pressed with the help shown: < and > turn the page, the arrows as
+; they do, and any other key goes back.
+(def %help-key!
+  (fn (_ st key)
+    (match ((if (%is? key "<") #t (eq? key (lit left))) (%put! st %page (%max 0 (- (%get st %page) 1))))
+           ((if (%is? key ">") #t (eq? key (lit right))) (%put! st %page (%min (- (List length %help-pages) 1) (+ (%get st %page) 1))))
+           (#t (%back! st)))))
+
+; What each box is for, said by ? over it: (BOX LINES).
+(def %abouts
+  (list (list (lit menu)
+          (list "The menu reaches every command, a box for each part:"
+                "the game, the board, the engine, the coach, puzzles,"
+                "sound and help.  Press an entry's key, or click it."))
+        (list (lit game)
+          (list "The game: a new one, a move taken back, the side you"
+                "play, its clock, the board turned, analysis, and the"
+                "engine's move now.  A position is set up, or the game"
+                "saved, by typing on the line at the foot."))
+        (list (lit board)
+          (list "The board's look: its colours, its ranks and files"
+                "named, the marks on the last move, a king in check and"
+                "where a piece can go, how fast a move slides, and the"
+                "pieces as figures or letters.  Each is kept."))
+        (list (lit engine)
+          (list "The engine: how long it thinks, whether its thinking"
+                "is shown, how deep it may look, and which engine plays:"
+                "x-chess's own, or a UCI engine you name."))
+        (list (lit coach)
+          (list "The coach judges your moves and warns of threats;"
+                "suggestions are the engine's best moves for you; a"
+                "hint is the idea, then the piece, then the move."))
+        (list (lit puzzles)
+          (list "Puzzles to solve: chosen by theme and rating, lichess's"
+                "puzzle of the day, a theme by name, or a lichess"
+                "puzzle file of your own."))
+        (list (lit sound)
+          (list "Sound in a window: the moves' sounds, off, soft or"
+                "full; music; and the music's volume.  Each is kept."))
+        (list (lit helps)
+          (list "Help on moving, the panel, the coach, puzzles and"
+                "the keys, a page each."))
+        (list (lit help)
+          (list "The help, a page at a time: < and > turn the pages."))
+        (list (lit settings)
+          (list "The settings: the side you play, the clock, the"
+                "engine's time, the board, sound, the coach, the"
+                "engine's thinking, suggestions and analysis.  Each"
+                "is kept for the next time."))
+        (list (lit choose)
+          (list "Choose puzzles: a theme's key starts them, x-chess's"
+                "own or lichess's puzzle of the day.  < and > choose"
+                "the rating, o the order they come in, u whether those"
+                "solved come again."))))
+
+; The about box's items: what the box under it is for.
+(def %about-items
+  (fn (_ st)
+    (def under (if (null? (rest (%get st %boxes))) () (first (rest (%get st %boxes)))))
+    (def about (List find (fn (_ a) (eq? (first a) under)) %abouts))
+    (List append
+      (list (%line-item "What this box is for") (%line-item ""))
+      (List map (fn (_ l) (%line-item l)) (if (null? about) () (List ref 1 about)))
+      (list (%line-item "") (%line-item "Any key: back")))))
+
+; --- messages -----------------------------------------------------------------------
+;
+; A message names a key as {KEY}: a terminal says the key, a window the
+; button that does the same, or the key when no button does.
+
+(def %terminal-words (list (pair "menu" "Esc")))
+
+(def %window-words
+  (fn (_ st)
+    (list (pair "i" "Hint") (pair "s" "Suggest") (pair "z" "Puzzles") (pair "n" "New") (pair "u" "Take back")
+          (pair "?" "Help") (pair "menu" "Menu")
+          (pair "m" (match ((not (null? (%get st %puzzle))) "Show move") ((tui-engine-to-move? st) "Move now") (#t "Play for me"))))))
+
+; TEXT with each {KEY} said as WORDS has it, (KEY . WORD), else as KEY.
+(def %worded
+  (fn (self text words)
+    (def i (Str8 index-of "{" text))
+    (def j (if (null? i) () (Str8 index-of "}" text)))
+    (if (if (null? j) #t (< j i)) text
+      ((fn (_ key)
+         ((fn (_ w)
+            (Str8 append (Str8 slice 0 i text) (if (null? w) key (rest w))
+              (self (Str8 slice (+ j 1) (Str8 length text) text) words)))
+          (List find (fn (_ w) (str=? (first w) key)) words)))
+       (Str8 slice (+ i 1) j text)))))
+
+(def %draw-help! (fn (_ st screen) (%draw-box! st screen 62 (List map first (%box-items st)))))
 
 ; LINES in a box W wide in the middle of the screen.
 (def %draw-box!
@@ -2337,10 +2511,10 @@
       (List range 0 (List length lines)))))
 
 (def %keys-line
-  "type or click a move · u back · v turn · i hint · m move now · l analyse · z puzzles · ? keys · q quit")
+  "type or click a move · u back · v turn · i hint · m move now · l analyse · z puzzles · ? help · q quit")
 
 (def %puzzle-keys-line
-  "type or click a move · i hint · m show the move · z next puzzle · n leave · ? keys · q quit")
+  "type or click a move · i hint · m show the move · z next puzzle · n leave · ? help · q quit")
 
 ; Draw ST on SCREEN, every cell.
 (def tui-draw!
@@ -2365,7 +2539,7 @@
         (%strip! st screen (+ %top (* 8 h) 1) (%get st %view) p over start now)
         (%strip! st screen 0 (- 8 (%get st %view)) p over start now)
         (%draw-panel! st screen a)
-        (Screen put screen (- rows 2) 0 (%get st %msg) (Style make (list (lit bold)) () ()))
+        (Screen put screen (- rows 2) 0 (%worded (%get st %msg) %terminal-words) (Style make (list (lit bold)) () ()))
         (Screen put screen (- rows 1) 0
           (%plain st
             (match ((not (null? (%get st %command))) (Str8 append ":" (%get st %command) "▏"))
@@ -2437,7 +2611,10 @@
 ;   over result   the result said and the result, "1-0" "0-1" or
 ;                 "1/2-1/2", or () for each
 ;   solved        a puzzle finished, (TITLE FACTS), or ()
-;   help          whether the keys are asked for: each front end has its own
+;   msg msg-window   the message, worded for a terminal and for a window:
+;                 the keys it names said as each takes them
+;   help          the help box's items as a window shows them, or () when
+;                 the help is not shown: its keys page is its own
 ;   choice        the items of the box shown, as %settings-items, or ()
 ;   puzzle review whether a puzzle is set; the ply looked back at, or -1
 (def tui-view
@@ -2487,7 +2664,8 @@
           (pair (lit standing) (List ref 2 a))
           (pair (lit detail) (List ref 3 a))
           (pair (lit title) (%panel-title st))
-          (pair (lit msg) (%get st %msg))
+          (pair (lit msg) (%worded (%get st %msg) %terminal-words))
+          (pair (lit msg-window) (%worded (%get st %msg) (%window-words st)))
           (pair (lit input) (%get st %input))
           (pair (lit command) (%get st %command))
           (pair (lit keys) (if (null? (%get st %puzzle)) %keys-line %puzzle-keys-line))
@@ -2510,8 +2688,8 @@
           (pair (lit over) (if (null? over) () (%over-text over)))
           (pair (lit result) (if (null? over) () (first over)))
           (pair (lit solved) (if (null? (%get st %puzzle)) () (%pz st 7)))
-          (pair (lit help) (eq? (%box st) (lit help)))
-          (pair (lit choice) (if (eq? (%box st) (lit help)) () (%box-items st)))
+          (pair (lit help) (if (eq? (%box st) (lit help)) (%help-items st (lit window)) ()))
+          (pair (lit choice) (%box-items st))
           (pair (lit puzzle) (not (null? (%get st %puzzle))))
           (pair (lit board) (first (%get st %theme)))
           ; what m does now: shows a puzzle's move, plays your move for
