@@ -62,6 +62,7 @@ commands:
     s        the engine's suggested moves, on or off (below)
     [ ]      back and forward through the game; Home, End
     p        letters or figures for the pieces (also --letters)
+    Esc      the menu (below), once nothing half typed or picked up is left to clear
     ?        the keys
     q        quit
 
@@ -69,6 +70,20 @@ and `:` takes a command: `fen FEN`, `time S`, `depth N`, `engine CMD`,
 `save FILE` (the game as PGN), `white`, `black`, `both`, `new`,
 `clock M+S|off`, `puzzle [THEME|daily]`, `puzzles FILE [THEME] [LOW-HIGH]`, `coach`,
 `suggest`, `board [NAME]`.
+
+## The menu
+
+Esc on the board, or the Menu button in a window, opens a menu that
+reaches every command: Game (a new game, take back, your side, the
+clock, turn the board, analysis, a move now, set up a position, save
+the game), Board (the board box below), Engine (its time, its thinking
+shown, how deep it looks, another engine), Coach (the coach,
+suggestions, a hint), Puzzles (the choice of puzzles, the puzzle of the
+day, a theme, a file), Sound (effects, music and its volume) and Help.
+Each entry shows its key, and a click or the key does the same.  An
+entry ending "..." puts the command line up, filled in, to be finished
+and sent with Enter.  Esc, a click outside a box or a key it does not
+take goes back a box; an entry that acts on the game closes them all.
 
 ## The board box
 
