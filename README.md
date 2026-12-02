@@ -63,7 +63,7 @@ commands:
     [ ]      back and forward through the game; Home, End
     p        letters or figures for the pieces (also --letters)
     Esc      the menu (below), once nothing half typed or picked up is left to clear
-    ?        the keys
+    ?        help, in pages (below); with a box open, what the box is for
     q        quit
 
 and `:` takes a command: `fen FEN`, `time S`, `depth N`, `engine CMD`,
@@ -84,6 +84,21 @@ Each entry shows its key, and a click or the key does the same.  An
 entry ending "..." puts the command line up, filled in, to be finished
 and sent with Enter.  Esc, a click outside a box or a key it does not
 take goes back a box; an entry that acts on the game closes them all.
+
+## Help
+
+`?` on the board, or the Help button in a window, opens the help, a
+page at a time: Moving, The panel, The coach, Puzzles and Keys, turned
+with `<` and `>` (or the arrows, or the page's buttons in a window); any
+other key goes back.  The menu's Help box opens each page.  A window's
+Keys page leaves out q and the `:` commands, which its menu reaches.
+`?` with a box open, or F1 in a window, says what that box is for.
+
+A message that names a key names it as the front end takes it: "i
+again for more" in a terminal is "Hint again for more" in a window,
+whose Hint button does the same.  In a window, the pointer held half a
+second over a button, a pill in a box, a card's title, the score's bars
+or a clock shows a tip on what it does, with its key.
 
 ## The board box
 
@@ -169,8 +184,9 @@ where instead.  The board is drawn with x-chess's own pieces: a piece is
 clicked and then its square, or dragged there, and a move slides.  The
 bar beside the board eases to each new score, and the panel holds the
 score, the engine's suggestions (s), its thinking and the moves.  The
-buttons under the panel press n, u, the settings' key (,), i, m, s, z
-and ?.  A move in the list is clicked to look back at it, and the
+buttons under the panel are New, Take back, Menu, Hint, Move now,
+Suggest, Puzzles and Help, each doing as its key does (n, u, Esc, i, m,
+s, z, ?), and a tip names the key.  A move in the list is clicked to look back at it, and the
 arrows by MOVES step back and forward, to the first and the last.  The
 puzzles and the settings are boxes of rows and buttons to click, and a
 click outside a box closes it; the game's end offers a new game or a

@@ -196,7 +196,7 @@ tests/puzzles.csv holds lines in the lichess database's form.
 ```output
    ●  x-chess (Black)                                         Puzzle 1 · 0 of 1 solved
 Mate in 2: The ladder: White to move.
-type or click a move · i hint · m show the move · z next puzzle · n leave · ? keys · q quit
+type or click a move · i hint · m show the move · z next puzzle · n leave · ? help · q quit
 Not Rb8+: try again.  i shows a hint, m the move.
 Right.  Black replies Kg8: your move.
 Right.  Done (0 of 1 solved): z for the next puzzle.
@@ -294,7 +294,7 @@ Hint: Ra8#
    ●  x-chess (Black)   +2                                    Puzzle 1 · 0 of 1 solved · rated 1227
 Mate in 4: White to move.
 A new game.
-type or click a move · u back · v turn · i hint · m move now · l analyse · z puzzles · ? keys · q qu
+type or click a move · u back · v turn · i hint · m move now · l analyse · z puzzles · ? help · q qu
 ```
 
 ### a key the choice does not offer goes back to the game

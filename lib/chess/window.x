@@ -42,7 +42,7 @@
   tui-engine-to-move? tui-report! tui-thinking-clear! tui-engine-played! tui-hint! tui-key! tui-loop-key?
   tui-work! tui-scored! tui-unscored tui-suggest-wanted tui-suggestion! tui-suggested! tui-coach-wanted tui-coach-found! tui-view tui-sel
   tui-cues-take! tui-sound tui-music tui-music-volume tui-tick! tui-fell? tui-think-ms tui-think-times tui-pace)
-(import chess/gui gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-scale)
+(import chess/gui gui-make gui-draw! gui-at gui-tip gui-canvas gui-width gui-height gui-scale)
 (import chess/sound sound-make sound-play! sound-close!)
 (import chess/music music-make music-pump! music-close!)
 
@@ -50,7 +50,9 @@
 ;
 ; A Vector, its slots named below.  The pointer's state is gui-draw!'s
 ; UI: 0 1 its X Y, 2 the square of a piece being dragged or -1, 3 the
-; move sliding as (TO FROM PROGRESS), or ().
+; move sliding as (TO FROM PROGRESS), or (), 4 what is under it, 5 the
+; clock when it came to the tip there, or -1, 6 whether the tip is shown,
+; 7 the tip, or ().
 
 (def %front 0)
 (def %win 1)
@@ -95,7 +97,9 @@
 (def %named
   (list (pair 27 (lit escape)) (pair 13 (lit enter)) (pair 8 (lit backspace)) (pair 127 (lit backspace))
         (pair 1073741906 (lit up)) (pair 1073741905 (lit down)) (pair 1073741904 (lit left)) (pair 1073741903 (lit right))
-        (pair 1073741898 (lit home)) (pair 1073741901 (lit end))))
+        (pair 1073741898 (lit home)) (pair 1073741901 (lit end))
+        ; F1 is help, as ? is
+        (pair 1073741882 "?")))
 
 (def %printable " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~")
 (def %plain "1234567890-=[]\\;',./`")
@@ -187,7 +191,18 @@
         (unless (if (< -1 (Vector ref 2 ui)) #f (equal? hit (Vector ref 4 ui))) (%put! w %dirty #t))
         (Vector set! 4 hit ui)
         (Vector set! 0 x ui)
-        (Vector set! 1 y ui)))
+        (Vector set! 1 y ui)
+        ; a tip is timed from when the pointer comes to what has it
+        ((fn (_ tip)
+           (unless (equal? tip (Vector ref 7 ui))
+             (do (when (Vector ref 6 ui) (%put! w %dirty #t))
+                 (Vector set! 6 #f ui) (Vector set! 7 tip ui) (Vector set! 5 (%ms) ui))))
+         (gui-tip (%get w %gui) (%get w %view) x y))))
+    ; a key or a click puts the tip away until the pointer moves on
+    (def untip!
+      (fn (_)
+        (when (Vector ref 6 ui) (%put! w %dirty #t))
+        (Vector set! 6 #f ui) (Vector set! 5 -1 ui)))
     (match
       ((eq? kind (lit quit)) (%queue! w "q"))
       ((eq? kind (lit close)) (%queue! w "q"))
@@ -201,10 +216,11 @@
            (%changed! w)
            (when (equal? hit (list (lit key) "z")) (%queue! w "z")))
          (%at w (List ref 2 e) (List ref 3 e))))
-      ((eq? kind (lit key-down)) ((fn (_ k) (unless (null? k) (%queue! w k))) (%key-of e)))
+      ((eq? kind (lit key-down)) (do (untip!) ((fn (_ k) (unless (null? k) (%queue! w k))) (%key-of e))))
       ((eq? kind (lit mouse-motion)) (point! (List ref 1 e) (List ref 2 e)))
       ((if (eq? kind (lit mouse-down)) (eq? (List ref 1 e) (lit left)) #f)
         (do (point! (List ref 2 e) (List ref 3 e))
+            (untip!)
             ((fn (_ hit)
                (match ((null? hit) ())
                       ((eq? (first hit) (lit square)) (%queue! w (list (lit press) (List ref 1 hit))))
@@ -249,8 +265,17 @@
     (%put! w %pumped now)
     (unless (null? (%get w %music)) (music-pump! (%get w %music) (tui-music-volume (%get w %st))))
     (%pump-all! w)
+    (%tip-due! w now)
     ; the clocks drawn again when they show something new
     ((fn (_ t) (when t (%changed! w)) (when (eq? t (lit fell)) (%put! w %flagged #t))) (tui-tick! (%get w %st)))))
+
+; The tip under the pointer shown once it has rested there half a second.
+(def %tip-ms 500)
+(def %tip-due!
+  (fn (_ w now)
+    (def ui (%get w %ui))
+    (when (if (Vector ref 6 ui) #f (if (null? (Vector ref 7 ui)) #f (if (< 0 (Vector ref 5 ui)) (< %tip-ms (- now (Vector ref 5 ui))) #f)))
+      (do (Vector set! 6 #t ui) (%put! w %dirty #t)))))
 
 ; Whether a flag fell since this was last asked.
 (def %flag-fell!
@@ -537,7 +562,7 @@
     ; a window's board is green unless a look is asked for or stored
     (%put! w %st (tui-make (pair (pair (lit board-default) "green") opts)))
     (%put! w %gui (gui-make 1))
-    (%put! w %ui (Vector of -1 -1 -1 () ()))
+    (%put! w %ui (Vector of -1 -1 -1 () () -1 #f ()))
     (%changed! w)
     (%put! w %drawn 0)
     (%put! w %seen (pair -1 0))
