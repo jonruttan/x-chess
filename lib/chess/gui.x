@@ -786,12 +786,12 @@
   (fn (_ n rect x y)
     (List find (fn (_ i) ((fn (_ r) (%in? x y (first r) (List ref 1 r) (List ref 2 r) (List ref 3 r))) (rect i))) (List range 0 n))))
 
-; The box shown over the picture, (ITEMS): the keys box, or the items the
-; view says (see tui-view's choice); () for none.
+; The box shown over the picture, (ITEMS): the help as a window has it,
+; or the items the view says (see tui-view's choice); () for none.
 (def %box-items
   (fn (_ v)
     (match ((null? v) ())
-           ((%view-of v (lit help)) %keys-items)
+           ((not (null? (%view-of v (lit help)))) (%view-of v (lit help)))
            (#t (%view-of v (lit choice))))))
 
 (def %row-h 21)
@@ -1244,7 +1244,7 @@
     ; the game
     (def inner (- %pw 32))
     (%text! g c (+ %px 16) 28 (%clip g (%view-of v (lit title)) 11 16 inner) 11 16 %ink)
-    (def msg (%view-of v (lit msg)))
+    (def msg (%view-of v (lit msg-window)))
     (def over (%view-of v (lit over)))
     (def mover ((fn (_ s) (if (List ref 2 (first s)) (first s) (if (List ref 2 (List ref 1 s)) (List ref 1 s) ()))) (%view-of v (lit strips))))
     (match
@@ -1326,33 +1326,6 @@
                  (%blend! g c (first xy) (rest xy) (Vector ref (+ side (rest ch)) (Vector ref 3 g)) 0 0 %sq %sq))
                (%sq-xy (%view-of v (lit view)) (first ch))))
             choices)))))
-
-; The keys box: what the window takes, its buttons and its pointer.
-(def %keys
-  (list "Moves: drag a piece to its square, or click it then the square;"
-        "or type one (e4, Nf3, O-O, e7e8q) and press Enter."
-        "Promote: click one of the four pieces shown down the file."
-        "Click a move in the list to look back at it; the arrows by"
-        "MOVES step back and forward.  Menu, or Esc, reaches every"
-        "command: the game, the board, the engine, the coach and more."
-        ""
-        "u    take back          n         new game"
-        "v    turn the board     w         play the other side"
-        "i    hint               m         the engine moves now"
-        "s    suggested moves    t         show or hide thinking"
-        "l    analyse            j         the coach, on or off"
-        "z    puzzles            Esc       the menu"
-        "[ ]  back, forward      Home End  first, last"
-        "q    quit"
-        ""
-        ":fen FEN   :time S   :depth N   :engine CMD"
-        ":save FILE   :white   :black   :both   :new   :clock M+S"
-        ":puzzle [THEME]   :puzzles FILE [THEME] [LOW-HIGH]"
-        ":coach   :suggest"
-        ""
-        "The buttons do the same as their keys.  A key or a click closes this."))
-
-(def %keys-items (List map (fn (_ l) (list l l () ())) %keys))
 
 ; A box's row is set as the terminal sets it, in columns of characters:
 ; a run of two spaces or more that does not follow a full stop begins a
@@ -1642,10 +1615,117 @@
     ((fn (_ m) (unless (null? m) (%tint! g c (- (%move-x (List ref 1 m)) 8) (+ (List ref 3 m) (* (first m) 22) -5) 100 21 (list 255 255 255 28))))
      (if (< (Vector ref 0 ui) %px) () (%move-under v (Vector ref 0 ui) (Vector ref 1 ui))))))
 
+; --- tips ---------------------------------------------------------------------------
+;
+; A line on what is under the pointer once it has rested there half a
+; second (the window keeps the time): a button, a pill of a box, a card's
+; title, the score's bars or a clock.  What a key does is said with the
+; key, so a tip teaches it.
+
+(def %tips
+  (list (list "n" "A new game") (list "u" "Take back your last move")
+        (list (lit menu) "Every command, a box for each part")
+        (list "i" "A hint: the idea, then the piece, then the move")
+        (list "s" "The engine's best moves for you, on or off")
+        (list "z" "Puzzles: choose a theme and a rating")
+        (list "?" "Help: moving, the panel, the coach, puzzles, the keys")
+        (list "[" "Back a move") (list "]" "Forward a move")
+        (list (lit home) "The game's start") (list (lit end) "The last move, and back to play")
+        (list "<" "The page before") (list ">" "The next page")
+        (list "-" "The music softer") (list "+" "The music louder")))
+
+(def %card-tips
+  (list "The engine's best moves for you, best first, with what follows"
+        "What the engine is thinking: how deep, how fast, its lines"
+        "The game's moves: click one to look back at it"
+        "What your last move did, and any threat against you"))
+
+; KEY as a tip names it, or () for a key that is not one to press.
+(def %key-name
+  (fn (_ k)
+    (match ((str? k) k) ((eq? k (lit menu)) "Esc") ((eq? k (lit escape)) "Esc")
+           ((eq? k (lit home)) "Home") ((eq? k (lit end)) "End") (#t ()))))
+
+(def %with-key
+  (fn (_ text k) ((fn (_ n) (if (null? n) text (Str8 append text "  (key " n ")"))) (%key-name k))))
+
+; The tip for the button or step button of KEY, or ().
+(def %key-tip
+  (fn (_ v k)
+    (def m (%view-of v (lit m-does)))
+    (def t (if (equal? k "m")
+             (list "m" (match ((eq? m (lit show)) "Show the puzzle's move") ((eq? m (lit play)) "The engine plays your move for you")
+                              (#t "The engine stops thinking and moves")))
+             (List find (fn (_ t) (equal? (first t) k)) %tips)))
+    (if (null? t) () (%with-key (List ref 1 t) k))))
+
+; The tip for a pill of the box of ITEMS at X Y, or ().
+(def %pill-tip
+  (fn (_ g items x y)
+    (def layout (%box-layout g items))
+    (def i (%rect-at (List ref 1 layout) x y))
+    (def j (if (null? i) () (%rect-at (List ref i (List ref 2 layout)) x y)))
+    (if (null? j) ()
+      ((fn (_ it p)
+         ((fn (_ own)
+            (match ((not (null? own)) own)
+                   ((equal? (first p) (List ref 1 p)) (%with-key (List ref 1 it) (List ref 1 p)))
+                   (#t (%with-key (Str8 append (List ref 1 it) ": " (first p)) (List ref 1 p)))))
+          (if (List any? (fn (_ k) (equal? (List ref 1 p) k)) (list "<" ">" "-" "+")) (%key-tip () (List ref 1 p)) ())))
+       (List ref i items) (List ref j (List ref 3 (List ref i items)))))))
+
+; The tip for a clock at X Y, or ().
+(def %clock-tip
+  (fn (_ g v x y)
+    (def cs (%view-of v (lit clocks)))
+    (def strips (%view-of v (lit strips)))
+    (def at
+      (fn (_ k cy)
+        (if (null? k) #f
+          ((fn (_ w) (%in? x y (- (+ %bx (* 8 %sq)) w) (- cy 4) w 30)) (+ 20 (%text-w g (first k) 13 (lit mono)))))))
+    (def said (fn (_ s) ((fn (_ who) (Str8 append who "'s time left: it runs on " who "'s move")) (if (= (List ref 1 s) 0) "White" "Black"))))
+    (match ((null? cs) ())
+           ((at (first cs) 16) (said (first strips)))
+           ((at (List ref 1 cs) (+ %by (* 8 %sq) 14)) (said (List ref 1 strips)))
+           (#t ()))))
+
+; The tip for what is at X Y of the picture G drew V on, or ().
+(def gui-tip
+  (fn (_ g v x y)
+    (def items (%box-items v))
+    (def title (fn (_ ty text) (%in? x y (+ %px 12) (+ ty 8) (+ 8 (%text-w g text 10 17)) 24)))
+    (def cards (if (null? v) () (%cards v)))
+    (def card (fn (_) (List find (fn (_ i) (if (< -1 (List ref i cards)) (title (List ref i cards) (List ref i %card-titles)) #f)) (list 0 1 2 3))))
+    (def hit (fn (_) (gui-at g v x y)))
+    (match
+      ((null? v) ())
+      ((not (null? items)) (%pill-tip g items x y))
+      ((not (null? (%view-of v (lit intro)))) ())
+      ((not (null? (%card-of v))) ())
+      ((title 96 "SCORE") "Who stands better, by the engine, in pawns: + is good for White")
+      ((if (%in? x y %score-x (- %score-y 4) %score-w 20) #t (%in? x y (- %bar-x 4) %by (+ %bar-w 8) (* 8 %sq)))
+        "White's share of the game, by the engine's score: half is level")
+      ((not (null? (card))) (List ref (card) %card-tips))
+      ((not (null? (%clock-tip g v x y))) (%clock-tip g v x y))
+      (#t ((fn (_ h) (if (if (null? h) #f (if (eq? (first h) (lit key)) (not (pair? (List ref 1 h))) #f)) (%key-tip v (List ref 1 h)) ()))
+           (hit))))))
+
+; TIP by the pointer at X Y, kept within the picture.
+(def %draw-tip!
+  (fn (_ g c x y tip)
+    (def w (+ 24 (%text-w g tip 10 14)))
+    (def h 28)
+    (def tx (%max 6 (%min (- %width w 6) (+ x 12))))
+    (def ty (if (< (- %height 6) (+ y 22 h)) (- y h 10) (+ y 22)))
+    (%box! g c (- tx 1) (- ty 1) (+ w 2) (+ h 2) 7 (list 96 104 120))
+    (%box! g c tx ty w h 6 (list 30 33 40))
+    (%text! g c (+ tx 12) (+ ty 9) tip 10 14 %ink)))
+
 ; Draw view V (tui-view's) on G's canvas.  UI is the window's Vector: 0 1
 ; the pointer's X Y, 2 the square of a piece being dragged or -1, 3 a move
-; sliding, (TO FROM PROGRESS) with progress in thousandths, or ().
-; Answers whether the picture is still moving, so that another frame is
+; sliding, (TO FROM PROGRESS) with progress in thousandths, or (); and
+; when it has them, 6 whether the tip under the pointer is shown (5 and
+; 7 are the window's, for timing it).  Answers whether the picture is still moving, so that another frame is
 ; wanted.
 (def gui-draw!
   (fn (_ g v ui)
@@ -1675,6 +1755,9 @@
       (do (%tint! g c %bar-x %by %bar-w (* 8 %sq) (list 0 0 0 120))
           (%tint! g c %score-x (- %score-y 4) %score-w 20 (list 0 0 0 120))
           (%draw-box-hot! g c items ui)))
+    (when (if (< 6 (Vector length ui)) (if (Vector ref 6 ui) (= -1 (Vector ref 2 ui)) #f) #f)
+      ((fn (_ tip) (unless (null? tip) (%draw-tip! g c (Vector ref 0 ui) (Vector ref 1 ui) tip)))
+       (gui-tip g v (Vector ref 0 ui) (Vector ref 1 ui))))
     moving))
 
-(provide chess/gui gui-make gui-draw! gui-at gui-canvas gui-width gui-height gui-square gui-scale)
+(provide chess/gui gui-make gui-draw! gui-at gui-tip gui-canvas gui-width gui-height gui-square gui-scale)
