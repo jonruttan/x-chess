@@ -34,7 +34,7 @@
 (import gfx/canvas)
 (import gfx/shape)
 (import gfx/face)
-(import chess/svg svg-paths svg-solid)
+(import gfx/svg)
 (import x/sys/gc)
 (import x/core/doors io-display-to-str char->int str-byte-ref str-byte-len int/ int%)
 (import chess/board PAWN KNIGHT BISHOP ROOK QUEEN KING pos-piece pos-side piece-kind piece-colour sq-make sq-file sq-rank
@@ -375,9 +375,9 @@
 ; hundredths) set on the square.
 (def %printed-sprite
   (fn (_ pc s)
-    (def paths (svg-paths (Str8 append (%pieces-dir) (%merida-name pc))))
+    (def paths (Svg read (Str8 append (%pieces-dir) (%merida-name pc))))
     (def at (fn (_ cs) (List map (fn (_ c) (List map (fn (_ p) (pair (int/ (* (first p) s 256) 5000) (int/ (* (rest p) s 256) 5000))) c)) cs)))
-    (def shape (at (svg-solid (rest (first paths)))))
+    (def shape (at (Svg solid (rest (first paths)))))
     (def c (Canvas make s s))
     (Shape strokes! c (List map (fn (_ o) (pair #t o)) shape) (int/ (* s 256 2 %clear) 1000) (list 255 255 255))
     (Shape fill! c (at (rest (first paths))) (list 0 0 0))
