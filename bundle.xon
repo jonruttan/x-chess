@@ -9,6 +9,6 @@
 (requires-release "v0.69.0")
 
 ; The window board draws with the graphics library.
-(requires-bundle "gfx" "v0.2.0" "jonruttan/x-lib-gfx")
+(requires-bundle "gfx" "v0.3.0" "jonruttan/x-lib-gfx")
 
 (entry run)

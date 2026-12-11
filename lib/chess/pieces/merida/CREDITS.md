@@ -10,4 +10,4 @@ The drawings are under the GNU General Public License, version 2 or
 later, not x-chess's MIT-0; [COPYING](COPYING) is the licence's text.
 
 The files are unchanged.  x-chess reads their paths and fills them with
-its own drawing code (`lib/chess/svg.x`).
+the graphics library's SVG reader (x-lib-gfx's `gfx/svg`).
