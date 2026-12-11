@@ -18,10 +18,9 @@
 
 (module chess/music)
 
-(import x/sys/file)
 (import x/sys/gc)
 (import x/audio/mixer)
-(import x/core/doors str-byte-ref str-make char->int int& int>> int<< int/ int% io-display-to-str)
+(import x/core/doors str-byte-ref char->int int& int>> int<< int/ int% io-display-to-str)
 
 ; x collects only when asked.  A loop here that makes objects on each step
 ; collects for itself once it has run a quarter of a second, the window's
@@ -89,12 +88,6 @@
            (%vlq s i 0)))))
     (go i 0 0 ())))
 
-; N bytes read from FD, NULs and all, or () when the file ends first.
-(def %take
-  (fn (_ fd n)
-    (def buf (str-make (if (< n 1) 1 n)))
-    (if (if (< n 1) #t (= (File read fd buf n) n)) buf ())))
-
 ; Events A and B, each by tick, merged by tick: A's first of those at one tick.
 (def %merge
   (fn (self a b)
@@ -103,27 +96,28 @@
            ((< (first (first b)) (first (first a))) (pair (first b) (self a (rest b))))
            (#t (pair (first a) (self (rest a) b))))))
 
-; The events of every track of the file at PATH, read a chunk at a time,
-; by tick: (PPQ . EVENTS).
+; The events of every track of the file at PATH, by tick: (PPQ . EVENTS).
+; The file is read whole, NULs and all, and each track read where it
+; lies; a track the file ends inside is left out, and the ones after it.
 (def %events
   (fn (_ path)
-    (def fd (File open path (lit rdonly)))
-    (when (< fd 0) (Err raise (lit value) (Str8 append "music: cannot open " path) ()))
-    (def head (%take fd 14))
+    (import x/codec/bytes)
+    (def r (guard (e (Err raise (lit value) (Str8 append "music: cannot open " path) ())) (Bytes of-file path)))
+    (def s (first r))
+    (def at (List ref 1 r))
+    (def end (+ at (Bytes length r)))
     ; a file starts "MThd", 1297377380 read as a 32-bit number, its header 6 bytes
-    (unless (if (null? head) #f (if (= (%u32 head 0) 1297377380) (= (%u32 head 4) 6) #f))
-      (do (File close fd) (Err raise (lit value) "music: not a MIDI file" ())))
-    (def ppq (%u16 head 12))
-    (when (< 32767 ppq) (do (File close fd) (Err raise (lit value) "music: SMPTE time is not read" ())))
+    (unless (if (< (+ at 13) end) (if (= (%u32 s at) 1297377380) (= (%u32 s (+ at 4)) 6) #f) #f)
+      (Err raise (lit value) "music: not a MIDI file" ()))
+    (def ppq (%u16 s (+ at 12)))
+    (when (< 32767 ppq) (Err raise (lit value) "music: SMPTE time is not read" ()))
+    ; each chunk 8 bytes of name and size, then the track
     (def tracks
-      (fn (self n acc)
-        (def h (if (= n 0) () (%take fd 8)))
-        (def body (if (null? h) () (%take fd (%u32 h 4))))
-        (if (null? body) acc
-          (self (- n 1) (%merge acc (%track body 0 (%u32 h 4)))))))
-    (def evs (tracks (%u16 head 10) ()))
-    (File close fd)
-    (pair ppq evs)))
+      (fn (self n i acc)
+        (def size (if (if (< 0 n) (< (+ i 7) end) #f) (%u32 s (+ i 4)) -1))
+        (if (if (< size 0) #t (< end (+ i 8 size))) acc
+          (self (- n 1) (+ i 8 size) (%merge acc (%track s (+ i 8) (+ i 8 size)))))))
+    (pair ppq (tracks (%u16 s (+ at 10)) (+ at 14) ()))))
 
 ; TICK in milliseconds, by the tempo changes TEMPOS, each (TICK . USPQ),
 ; oldest first, at PPQ ticks a quarter.
