@@ -285,7 +285,7 @@ Hint: Ra8#
 2    ♟      ♟      ♟    l   lichess's puzzle of the day
 
                         o   easiest first
-1    ♜      ♞      ♝    u   those solved set again
+1    ♜      ♞      ♝    u   those solved passed over
 
      a      b      c    < >  another rating · any other key: back to the game
                         Puzzles, rated 1000 to 1399
