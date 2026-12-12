@@ -158,21 +158,32 @@
     ((fn (_ d) (match ((< d 2) 1) (#t 2)))
      (guard (e 1) ((%get w %front) density (%get w %win))))))
 
-; The gui and the window's picture made at the screen's density when it
-; is not the one drawn at: at the start, and when the window moves to
-; another screen or a page connects.
+; Whether the window is taller than it is wide, so the picture is drawn
+; tall, the panel under the board.  An x whose window cannot say its size
+; is wide.
+(def %tall?
+  (fn (_ w)
+    ((fn (_ s) (if (null? s) #f (< (first s) (List ref 1 s))))
+     (guard (e ()) ((%get w %front) size (%get w %win))))))
+
+; The gui and the window's picture made at the screen's density and the
+; window's shape when they are not the ones drawn at: at the start, when
+; the window moves to another screen or a page connects, and when it is
+; turned from wide to tall or back.
 (def %rescale!
   (fn (_ w)
     (def d (%density w))
+    (def tall (%tall? w))
+    (def g (%get w %gui))
     (%put! w %checked (%ms))
-    (unless (= d (gui-scale (%get w %gui)))
+    (unless (if (= d (gui-scale g)) (eq? tall (< (gui-width g) (gui-height g))) #f)
       (do (def began (%ms))
           (%put! w %gui ())
           (Heap collect)
-          (%put! w %gui (gui-make d))
-          (%put! w %win ((%get w %front) picture! (%get w %win) (* d (gui-width)) (* d (gui-height))))
+          (%put! w %gui (gui-make d tall))
+          (%put! w %win ((%get w %front) picture! (%get w %win) (* d (gui-width (%get w %gui))) (* d (gui-height (%get w %gui)))))
           (%changed! w)
-          (%note! w (Str8 append "drawing at " (io-display-to-str d) " took " (io-display-to-str (- (%ms) began)) " ms"))))))
+          (%note! w (Str8 append "drawing at " (io-display-to-str d) (if tall ", tall," "") " took " (io-display-to-str (- (%ms) began)) " ms"))))))
 
 (def %queue! (fn (_ w item) (%put! w %queue (List append (%get w %queue) (list item)))))
 
@@ -561,7 +572,7 @@
     (%put! w %front front)
     ; a window's board is green unless a look is asked for or stored
     (%put! w %st (tui-make (pair (pair (lit board-default) "green") opts)))
-    (%put! w %gui (gui-make 1))
+    (%put! w %gui (gui-make 1 #f))
     (%put! w %ui (Vector of -1 -1 -1 () () -1 #f ()))
     (%changed! w)
     (%put! w %drawn 0)
@@ -579,7 +590,7 @@
     (%put! w %sound ())
     (%put! w %loud (lit none))
     (%put! w %music ())
-    (%put! w %win (front scaling! (front open "x-chess" (gui-width) (gui-height) 1) (lit fit)))
+    (%put! w %win (front scaling! (front open "x-chess" (gui-width (%get w %gui)) (gui-height (%get w %gui)) 1) (lit fit)))
     ; a window opened from a terminal is left behind it, the keyboard with
     ; the terminal
     (when (eq? front Sdl) (Sdl raise! (%get w %win)))

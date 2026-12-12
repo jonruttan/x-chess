@@ -193,6 +193,11 @@ click outside a box closes it; the game's end offers a new game or a
 move taken back.  Every key the terminal takes works the same, typed
 moves too.
 
+A window or tab taller than it is wide, a phone's held upright, has the
+panel under the board instead of beside it, as wide as the board; it
+changes over within a second of the window being turned or resized.
+An x older than the one that says a window's size draws it wide.
+
 The window's board is green unless `--board` or a stored setting asks
 for another look, and the board box changes it.  Wood, marble and slate are drawn as the
 materials: wood with its grain, marble with a vein to a square, slate

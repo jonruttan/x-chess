@@ -176,7 +176,7 @@ Esc: back · ?: what this box is for
 ### Menu and Help buttons
 
 ```chess
-(def g (gui-make 1))
+(def g (gui-make 1 #f))
 (def st (tui-make (list (pair (lit fen) fen-start) (pair (lit side) (lit white)))))
 (def v (tui-view st))
 (write (list (gui-at g v 965 690) (gui-at g v 1100 725)))

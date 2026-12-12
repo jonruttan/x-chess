@@ -83,7 +83,7 @@ window's events, needs a window and is not run here.
 ### a point of the picture: a square as the board is seen, a button, or nothing
 
 ```chess
-(def g (gui-make 1))
+(def g (gui-make 1 #f))
 (def white (tui-view (tui-make ())))
 (def black (tui-view (tui-make (list (pair (lit side) (lit black))))))
 (write (list (gui-at g white 96 100) (gui-at g black 96 100) (gui-at g white 735 690) (gui-at g white 10 10)))
@@ -93,10 +93,24 @@ window's events, needs a window and is not run here.
 (('square 112) ('square 7) ('key "n") ())
 ```
 
+### a tall picture has the panel under the board: its size, a square, a button, a move
+
+```chess
+(def g (gui-make 1 #t))
+(def st (tui-make (list (pair (lit side) (lit both)))))
+(List for-each (fn (_ sq) (tui-key! st (list (lit square) sq))) (list 20 52 100 68 6 37 113 82))
+(def v (tui-view st))
+(write (list (gui-width g) (gui-height g) (gui-at g v 96 100) (gui-at g v 33 1450) (gui-at g v 118 1010) (gui-at g v 700 400)))
+```
+---
+```output
+(718 1520 ('square 112) ('key "n") ('key ('ply 1)) ())
+```
+
 ### a move in the list is a key that looks back at it; the steps go back and forward
 
 ```chess
-(def g (gui-make 1))
+(def g (gui-make 1 #f))
 (def st (tui-make (list (pair (lit side) (lit both)))))
 (List for-each (fn (_ sq) (tui-key! st (list (lit square) sq))) (list 20 52 100 68 6 37))
 (def v (tui-view st))
@@ -116,7 +130,7 @@ window's events, needs a window and is not run here.
 ### the choice of puzzles: a row is its key, the arrows step the rating, outside closes it
 
 ```chess
-(def g (gui-make 1))
+(def g (gui-make 1 #f))
 (def st (tui-make ()))
 (tui-key! st "z")
 (def v (tui-view st))
@@ -159,7 +173,7 @@ window's events, needs a window and is not run here.
 ### the game's end has buttons: a new game, a move taken back
 
 ```chess
-(def g (gui-make 1))
+(def g (gui-make 1 #f))
 (def st (tui-make (list (pair (lit side) (lit both)))))
 (List for-each (fn (_ sq) (tui-key! st (list (lit square) sq))) (list 21 37 100 84 22 54 115 55))
 (def v (tui-view st))
@@ -173,7 +187,7 @@ window's events, needs a window and is not run here.
 ### the start card: Play, Puzzles, and the board under it takes no click
 
 ```chess
-(def g (gui-make 1))
+(def g (gui-make 1 #f))
 (def st (tui-make (list (pair (lit side) (lit white)))))
 (def v (pair (pair (lit intro) "You play White · 5 s a move") (tui-view st)))
 (write (list (gui-at g v 300 519) (gui-at g v 444 519) (gui-at g v 100 300) (gui-at g (tui-view st) 100 300)))
@@ -188,7 +202,7 @@ window's events, needs a window and is not run here.
 ```chess
 (def st (tui-make (list (pair (lit board) "green"))))
 (import gfx/canvas)
-(def g (gui-make 1))
+(def g (gui-make 1 #f))
 (gui-draw! g (tui-view st) (Vector of -1 -1 -1 ()))
 (def c (gui-canvas g))
 (write (list (first c) (first (rest c)) (Canvas pixel c 96 500) (Canvas pixel c 96 420)))
@@ -202,7 +216,7 @@ window's events, needs a window and is not run here.
 
 ```chess
 (import gfx/canvas)
-(def g (gui-make 1))
+(def g (gui-make 1 #f))
 (def px
   (fn (_ name)
     (gui-draw! g (tui-view (tui-make (list (pair (lit board) name)))) (Vector of -1 -1 -1 ()))
@@ -223,7 +237,7 @@ window's events, needs a window and is not run here.
 ```chess
 (def st (tui-make (list (pair (lit board) "green"))))
 (import gfx/canvas)
-(def g (gui-make 2))
+(def g (gui-make 2 #f))
 (def v (tui-view st))
 (gui-draw! g v (Vector of -1 -1 -1 ()))
 (def c (gui-canvas g))
@@ -241,13 +255,13 @@ window's events, needs a window and is not run here.
 (def st (tui-make (list (pair (lit side) (lit both)))))
 (List for-each (fn (_ sq) (tui-key! st (list (lit square) sq))) (list 21 37 100 84 22 54 115 55))
 (def v (tui-view st))
-(def a (gui-make 1))
+(def a (gui-make 1 #f))
 (gui-draw! a v (Vector of 300 449 -1 ()))
 (def lit-new (Canvas pixel (gui-canvas a) 256 451))
 (gui-draw! a v (Vector of 820 250 -1 ()))
 (def settle (fn (_ g) (let go ((n 0)) (when (if (< n 40) (gui-draw! g v (Vector of 100 100 -1 ())) #f) (go (+ n 1))))))
 (settle a)
-(def b (gui-make 1))
+(def b (gui-make 1 #f))
 (settle b)
 (def ca (gui-canvas a))
 (def cb (gui-canvas b))
@@ -263,12 +277,12 @@ window's events, needs a window and is not run here.
 ```chess
 (import gfx/canvas)
 (def st (tui-make (list (pair (lit side) (lit both)))))
-(def a (gui-make 1))
+(def a (gui-make 1 #f))
 (def same-as-whole
   (fn (_ ui)
     (def v (tui-view st))
     (gui-draw! a v ui)
-    (def b (gui-make 1))
+    (def b (gui-make 1 #f))
     (gui-draw! b v ui)
     (equal? (List ref 2 (gui-canvas a)) (List ref 2 (gui-canvas b)))))
 (write (list
@@ -287,12 +301,12 @@ window's events, needs a window and is not run here.
 ```chess
 (import gfx/canvas)
 (def st (tui-make (list (pair (lit side) (lit both)))))
-(def a (gui-make 1))
+(def a (gui-make 1 #f))
 (def same-as-whole
   (fn (_ ui)
     (def v (tui-view st))
     (gui-draw! a v ui)
-    (def b (gui-make 1))
+    (def b (gui-make 1 #f))
     (gui-draw! b v ui)
     (equal? (List ref 2 (gui-canvas a)) (List ref 2 (gui-canvas b)))))
 (write (list
