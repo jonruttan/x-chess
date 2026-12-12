@@ -6,11 +6,11 @@
 ; @copyright 2026 Jon Ruttan
 ; @license MIT No Attribution (MIT-0)
 ;
-; Draws what tui-view says on an RGBA canvas (gfx/canvas) of %width by
-; %height: the board on the left with the bar beside it and a strip for
-; each side, and on the right the panel of cards (the game, the score,
-; the suggestions, the engine's thinking, the moves) over a row of
-; buttons.  A box over it all, the keys or what the view offers (the
+; Draws what tui-view says on an RGBA canvas (gfx/canvas): the board with
+; the bar beside it and a strip for each side, and the panel of cards
+; (the game, the score, the suggestions, the engine's thinking, the
+; moves) over a row of buttons, on the board's right in a wide picture
+; and under it in a tall one (see %lay).  A box over it all, the keys or what the view offers (the
 ; puzzles, the settings), has rows and pills to click.  It also says what
 ; a point of the picture is: a square, a key a click presses (a button,
 ; a move in the list, a box's row), or nothing.  The window
@@ -50,14 +50,50 @@
 (def %bar-x 22)         ; the bar beside it
 (def %bar-w 18)
 (def %px 724)           ; the panel's left and width
-(def %pw 436)
-(def %button-w 103)
+(def %wide-pw 436)
 (def %button-h 30)
 (def %button-gap 8)
 (def %buttons-y 680)
-(def %score-x 904)      ; the score card's bar: its left, top and width
-(def %score-y 144)
-(def %score-w 240)
+(def %score-x 904)      ; the score card's bar: its left and top; it ends
+(def %score-y 144)      ; 16 short of the card's right (see %score-w)
+
+; The picture is wide, the panel beside the board, or tall, for a window
+; taller than it is wide: the board and its strips as they stand, and the
+; panel under them as wide as the bar and the board span, the picture's
+; sides the bar's distance from them.  The panel is laid out in its wide
+; place and moved by its offset, to draw it and to point at it.  A gui's
+; layout, its slot 28: (WIDTH HEIGHT OFFSET PANEL-WIDTH BUTTON-WIDTH).
+(def %lay
+  (fn (_ tall)
+    (def pw (if tall (- (+ %bx (* 8 %sq)) %bar-x) %wide-pw))
+    (list (if tall (+ %bx (* 8 %sq) %bar-x) %width)
+          (if tall (* 2 %height) %height)
+          (if tall (pair (- %bar-x %px) %height) (pair 0 0))
+          pw
+          (int/ (- pw (* 3 %button-gap)) 4))))
+
+(def %w (fn (_ g) (first (Vector ref 28 g))))
+(def %h (fn (_ g) (List ref 1 (Vector ref 28 g))))
+(def %pw (fn (_ g) (List ref 3 (Vector ref 28 g))))
+(def %button-w (fn (_ g) (List ref 4 (Vector ref 28 g))))
+(def %score-w (fn (_ g) (- (+ %px (%pw g)) %score-x 16)))
+
+; A point X Y of the picture as the panel lays it out.
+(def %panel-x (fn (_ g x) (- x (first (List ref 2 (Vector ref 28 g))))))
+(def %panel-y (fn (_ g y) (- y (rest (List ref 2 (Vector ref 28 g))))))
+
+; Whether the point X Y is the panel's: right of the board when wide,
+; under it when tall.
+(def %in-panel?
+  (fn (_ g x y) (if (< (%panel-x g x) %px) #f (< -1 (%panel-y g y)))))
+
+; What DRAW! draws, in the panel's place: G's slot 29 is the offset the
+; drawing is moved by, the panel's while it draws and none after.
+(def %unmoved (pair 0 0))
+(def %in-panel!
+  (fn (_ g draw!)
+    (Vector set! 29 (List ref 2 (Vector ref 28 g)) g)
+    ((fn (_ r) (Vector set! 29 %unmoved g) r) (draw!))))
 
 (def %buttons
   (list (list "New" "n") (list "Take back" "u") (list "Menu" (lit menu)) (list "Hint" "i")
@@ -180,21 +216,25 @@
   (fn (_ g x y w h)
     ((fn (_ m) (unless (eq? m #f) (Vector set! %marks (pair (list x y w h) m) g))) (Vector ref %marks g))))
 
+; X and Y moved by the offset drawn at (see %in-panel!), times the scale.
+(def %at-x (fn (_ g x) (* (+ x (first (Vector ref 29 g))) (%k g))))
+(def %at-y (fn (_ g y) (* (+ y (rest (Vector ref 29 g))) (%k g))))
+
 (def %fill!
   (fn (_ g c x y w h colour)
-    ((fn (_ k) (%mark! g (* x k) (* y k) (* w k) (* h k)) (Canvas fill! c (* x k) (* y k) (* w k) (* h k) colour)) (%k g))))
+    ((fn (_ k x y) (%mark! g x y (* w k) (* h k)) (Canvas fill! c x y (* w k) (* h k) colour)) (%k g) (%at-x g x) (%at-y g y))))
 
 (def %copy!
   (fn (_ g c x y src sx sy w h)
-    ((fn (_ k) (%mark! g (* x k) (* y k) (* w k) (* h k)) (Canvas copy! c (* x k) (* y k) src (* sx k) (* sy k) (* w k) (* h k))) (%k g))))
+    ((fn (_ k x y) (%mark! g x y (* w k) (* h k)) (Canvas copy! c x y src (* sx k) (* sy k) (* w k) (* h k))) (%k g) (%at-x g x) (%at-y g y))))
 
 (def %blend!
   (fn (_ g c x y src sx sy w h)
-    ((fn (_ k) (%mark! g (* x k) (* y k) (* w k) (* h k)) (Canvas blend! c (* x k) (* y k) src (* sx k) (* sy k) (* w k) (* h k))) (%k g))))
+    ((fn (_ k x y) (%mark! g x y (* w k) (* h k)) (Canvas blend! c x y src (* sx k) (* sy k) (* w k) (* h k))) (%k g) (%at-x g x) (%at-y g y))))
 
 (def %stamp!
   (fn (_ g c x y src sx sy w h colour)
-    ((fn (_ k) (%mark! g (* x k) (* y k) (* w k) (* h k)) (Canvas stamp! c (* x k) (* y k) src (* sx k) (* sy k) (* w k) (* h k) colour)) (%k g))))
+    ((fn (_ k x y) (%mark! g x y (* w k) (* h k)) (Canvas stamp! c x y src (* sx k) (* sy k) (* w k) (* h k) colour)) (%k g) (%at-x g x) (%at-y g y))))
 
 ; A shape's coverage, made once and kept in G's slot 23 by KEY: BUILD
 ; answers a canvas whose alpha is the shape, drawn white.  Filling a
@@ -224,7 +264,7 @@
 (def %box!
   (fn (_ g c x y w h r colour)
     ((fn (_ k)
-       (%stamp-mask! g c (- (* x k) 1) (- (* y k) 1)
+       (%stamp-mask! g c (- (%at-x g x) 1) (- (%at-y g y) 1)
          (%kept-mask g (list w h r)
            (fn (_) ((fn (_ m) (Shape fill! m (list (%rrect 1 1 (* w k) (* h k) (* r k))) (list 255 255 255)) m)
                     (Canvas make (+ (* w k) 2) (+ (* h k) 2)))))
@@ -463,8 +503,8 @@
     (if (str=? text "") x
       ((fn (_ m k)
          (def mc (first m))
-         (def left (- (* x k) (List ref 1 m)))
-         (def top (- (* (+ y h) k) (List ref 2 m)))
+         (def left (- (%at-x g x) (List ref 1 m)))
+         (def top (- (%at-y g (+ y h)) (List ref 2 m)))
          (%mark! g left top (first mc) (List ref 1 mc))
          (Canvas stamp! c left top mc 0 0 (first mc) (List ref 1 mc) colour)
          (+ x (%adv-px g (List ref 3 m))))
@@ -505,28 +545,32 @@
 ; where its rows and pills stand (see %box-layout), 20 the scale, 21 what
 ; the last frame drew over the still picture and 22 the still it was
 ; copied whole from (see %mark!), 23 the masks kept (see %kept-mask),
-; 24 the faces (see %face), 25 the cards' pieces (see %card-piece) and 26
-; Roboto Mono (see %mono), 27 the pieces in print (see %printed-of).
+; 24 the faces (see %face), 25 the cards' pieces (see %card-piece), 26
+; Roboto Mono (see %mono), 27 the pieces in print (see %printed-of), 28
+; the layout (see %lay) and 29 the offset drawn at (see %in-panel!).
 
-; A gui drawing at scale K: its picture K times gui-width by gui-height.
+; A gui drawing at scale K, tall when TALL: its picture K times gui-width
+; by gui-height.
 (def gui-make
-  (fn (_ k)
-    (def g (Vector make 28 ()))
+  (fn (_ k tall)
+    (def g (Vector make 30 ()))
     (def sq (* k %sq))
+    (Vector set! 28 (%lay tall) g)
+    (Vector set! 29 %unmoved g)
     (Vector set! 20 k g)
     (Vector set! %faces (pair (Face shipped "Roboto-Regular") (Face shipped "Roboto-Bold")) g)
     (Vector set! 0 (Vector make 64 ()) g)
     (Vector set! 1 0 g)
-    (Vector set! 2 (Canvas make (* k %width) (* k %height)) g)
+    (Vector set! 2 (Canvas make (* k (%w g)) (* k (%h g))) g)
     (Vector set! 3 (%sprites sq) g)
     (Vector set! 4 (%sprites (* k 26)) g)
     (Vector set! 7 500 g)
-    (Vector set! 8 (Canvas make (* k %width) (* k %height)) g)
+    (Vector set! 8 (Canvas make (* k (%w g)) (* k (%h g))) g)
     (Vector set! 9 (lit none) g)
-    (Vector set! 15 (Canvas make (* k %width) (* k %height)) g)
+    (Vector set! 15 (Canvas make (* k (%w g)) (* k (%h g))) g)
     (Vector set! 16 (lit none) g)
     (Vector set! 17 (%pill k %bar-w (* 8 %sq) 5) g)
-    (Vector set! 18 (%pill k %score-w 12 6) g)
+    (Vector set! 18 (%pill k (%score-w g) 12 6) g)
     (def ctr (pair (* 128 sq) (* 128 sq)))
     (def r (fn (_ n) (int/ (* sq 256 n) 100)))
     (def mark (fn (_ contours) (Shape fill! (Canvas make sq sq) contours (list 255 255 255))))
@@ -541,8 +585,8 @@
     (Heap collect)
     g))
 
-(def gui-width (fn (_) %width))
-(def gui-height (fn (_) %height))
+(def gui-width (fn (_ g) (%w g)))
+(def gui-height (fn (_ g) (%h g)))
 (def gui-scale (fn (_ g) (%k g)))
 (def gui-canvas (fn (_ g) (Vector ref 2 g)))
 (def gui-square (fn (_) %sq))
@@ -765,8 +809,9 @@
 
 ; --- what is where ------------------------------------------------------------------
 
+; Where the panel lays out its button I.
 (def %button-xy
-  (fn (_ i) (pair (+ %px (* (int% i 4) (+ %button-w %button-gap))) (+ %buttons-y (* (int/ i 4) (+ %button-h 6))))))
+  (fn (_ g i) (pair (+ %px (* (int% i 4) (+ (%button-w g) %button-gap))) (+ %buttons-y (* (int/ i 4) (+ %button-h 6))))))
 
 (def %in?
   (fn (_ x y bx by w h) (if (< x bx) #f (if (< y by) #f (if (< x (+ bx w)) (< y (+ by h)) #f)))))
@@ -778,7 +823,7 @@
 (def %nav-h 22)
 
 (def %nav-xy
-  (fn (_ my i) (pair (+ (- (+ %px %pw) 14 (* 4 %nav-w) 18) (* i (+ %nav-w 6))) (+ my 8))))
+  (fn (_ g my i) (pair (+ (- (+ %px (%pw g)) 14 (* 4 %nav-w) 18) (* i (+ %nav-w 6))) (+ my 8))))
 
 ; The first of LIST whose rectangle, by RECT of an index, holds X Y, as
 ; its index, or ().
@@ -809,7 +854,7 @@
         0 items))
     (def w (+ widest 64))
     (def h (+ 48 (* %row-h (List length items))))
-    (list (int/ (- %width w) 2) (%max 10 (int/ (- %height h) 2)) w h)))
+    (list (int/ (- (%w g) w) 2) (%max 10 (int/ (- (%h g) h) 2)) w h)))
 
 ; Where the box of ITEMS stands, (BOX ROWS PILLS): BOX its (X Y W H),
 ; ROWS each row's band a click takes, PILLS each row's pills' rectangles.
@@ -868,19 +913,19 @@
 
 (def %move-x (fn (_ k) (+ %px (if (= k 1) 76 186))))
 
-; The move in the moves card at X Y: (ROW COLUMN PLY TOP), ROW the index
-; shown, COLUMN 1 or 2, PLY the ply after it, TOP the first row's text;
-; or ().
+; The move in the moves card at X Y, a point as the panel lays it out:
+; (ROW COLUMN PLY TOP), ROW the index shown, COLUMN 1 or 2, PLY the ply
+; after it, TOP the first row's text; or ().
 (def %move-under
-  (fn (_ v x y)
+  (fn (_ g v x y)
     (def layout (%moves-at v (List ref 2 (%cards v))))
     (def shown (List ref 2 layout))
-    (def i (%index-at (List length shown) (fn (_ i) (list (+ %px 8) (+ (first layout) (* i 22) -6) (- %pw 16) 22)) x y))
+    (def i (%index-at (List length shown) (fn (_ i) (list (+ %px 8) (+ (first layout) (* i 22) -6) (- (%pw g) 16) 22)) x y))
     (def k (if (null? i) () (List find (fn (_ k) (%in? x y (- (%move-x k) 8) 0 100 %height)) (list 1 2))))
     (def ply (if (null? k) 0 (rest (List ref k (List ref i shown)))))
     (if (< 0 ply) (list i k ply (first layout)) ())))
 
-(def %move-hit (fn (_ v x y) ((fn (_ m) (if (null? m) () (List ref 2 m))) (%move-under v x y))))
+(def %move-hit (fn (_ g v x y) ((fn (_ m) (if (null? m) () (List ref 2 m))) (%move-under g v x y))))
 ; What is at X Y of the picture G drew V on: (square SQ), (key KEY) for
 ; button, a move in the list ((ply N) its key) or a box's row, (box) for
 ; the rest of a box, or ().  With a box shown, only it is there.
@@ -890,9 +935,12 @@
     (def view (if (null? v) 0 (%view-of v (lit view))))
     (def c (if (< x %bx) -1 (int/ (- x %bx) %sq)))
     (def r (if (< y %by) -1 (int/ (- y %by) %sq)))
-    (def button (fn (_) (%index-at (List length %buttons) (fn (_ i) ((fn (_ p) (list (first p) (rest p) %button-w %button-h)) (%button-xy i))) x y)))
-    (def nav (fn (_) (if (null? v) () (%index-at 4 (fn (_ i) ((fn (_ p) (list (first p) (rest p) %nav-w %nav-h)) (%nav-xy (List ref 2 (%cards v)) i))) x y))))
-    (def move (fn (_) (if (null? v) () (%move-hit v x y))))
+    ; the panel's parts are asked for at the point as it lays them out
+    (def px (%panel-x g x))
+    (def py (%panel-y g y))
+    (def button (fn (_) (%index-at (List length %buttons) (fn (_ i) ((fn (_ p) (list (first p) (rest p) (%button-w g) %button-h)) (%button-xy g i))) px py)))
+    (def nav (fn (_) (if (null? v) () (%index-at 4 (fn (_ i) ((fn (_ p) (list (first p) (rest p) %nav-w %nav-h)) (%nav-xy g (List ref 2 (%cards v)) i))) px py))))
+    (def move (fn (_) (if (null? v) () (%move-hit g v px py))))
     (def over (if (null? v) () (%card-hit g v x y)))
     (match
       ((not (null? items)) (%box-hit g items x y))
@@ -1064,8 +1112,8 @@
 (def %draw-score-bar!
   (fn (_ g c)
     (def share (Vector ref 7 g))
-    (when (< 0 share) (%blend! g c %score-x %score-y (Vector ref 18 g) 0 0 (%max 12 (int/ (* %score-w share) 1000)) 12))
-    (%tint! g c (+ %score-x (int/ %score-w 2)) (- %score-y 4) 2 20 (list 230 120 80 220))))
+    (when (< 0 share) (%blend! g c %score-x %score-y (Vector ref 18 g) 0 0 (%max 12 (int/ (* (%score-w g) share) 1000)) 12))
+    (%tint! g c (+ %score-x (int/ (%score-w g) 2)) (- %score-y 4) 2 20 (list 230 120 80 220))))
 
 ; A side's strip at Y: a disc of its colour, its name, what it has taken
 ; and its lead.  S is (WHO SIDE TO-MOVE? KINDS LEAD).
@@ -1145,7 +1193,7 @@
 (def %hover-key
   (fn (_ g v ui)
     ((fn (_ h) (if (if (null? h) #f (if (eq? (first h) (lit key)) (not (pair? (List ref 1 h))) #f)) (List ref 1 h) ""))
-     (if (if (null? (%box-items v)) (< %px (Vector ref 0 ui)) #f) (gui-at g v (Vector ref 0 ui) (Vector ref 1 ui)) ()))))
+     (if (if (null? (%box-items v)) (%in-panel? g (Vector ref 0 ui) (Vector ref 1 ui)) #f) (gui-at g v (Vector ref 0 ui) (Vector ref 1 ui)) ()))))
 
 ; The picture of what changes least: the ground, the board and its frame,
 ; the bar's channel, the cards and their titles, the buttons.  It is drawn
@@ -1176,28 +1224,44 @@
         (List for-each
           (fn (_ i)
             (def bt (List ref i %buttons))
-            (def xy (%button-xy i))
-            (when clear (%fill! g c (- (first xy) 1) (- (rest xy) 1) (+ %button-w 2) (+ %button-h 2) %bg))
-            (button! (first xy) (rest xy) %button-w %button-h (if (equal? (List ref 1 bt) "m") m-label (first bt))
+            (def xy (%button-xy g i))
+            (when clear (%fill! g c (- (first xy) 1) (- (rest xy) 1) (+ (%button-w g) 2) (+ %button-h 2) %bg))
+            (button! (first xy) (rest xy) (%button-w g) %button-h (if (equal? (List ref 1 bt) "m") m-label (first bt))
               (if (equal? (List ref 1 bt) "s") (%view-of v (lit suggesting)) #f) (equal? hover (List ref 1 bt)) #t))
           (List range 0 (List length %buttons)))
         ; the steps through the game
         (List for-each
           (fn (_ i)
             (def nb (List ref i %nav))
-            (def xy (%nav-xy (List ref 2 cards) i))
+            (def xy (%nav-xy g (List ref 2 cards) i))
             (when clear (%fill! g c (- (first xy) 1) (- (rest xy) 1) (+ %nav-w 2) (+ %nav-h 2) %card))
             (button! (first xy) (rest xy) %nav-w %nav-h (first nb) #f (equal? hover (List ref 1 nb)) (if (< i 2) back ahead)))
           (List range 0 4))))
+    ; the cards and their titles, as the panel lays them out
+    (def cards!
+      (fn (_)
+        (%panel! g c %px 14 (%pw g) 70 6 %card)
+        (%panel! g c %px 96 (%pw g) 104 6 %card)
+        (%text! g c (+ %px 16) 110 "SCORE" 10 17 %dim)
+        (%box! g c %score-x %score-y (%score-w g) 12 6 (list 20 20 24))
+        (List for-each
+          (fn (_ i)
+            ((fn (_ y)
+               (when (< -1 y)
+                 (do (%panel! g c %px y (%pw g) (match ((= i 2) (- %buttons-y y 12)) ((= i 3) (%coach-height v)) (#t (List ref i %card-heights))) 6 %card)
+                     (%text! g c (+ %px 16) (+ y 14) (List ref i %card-titles) 10 17 %dim))))
+             (List ref i cards)))
+          (List range 0 4))
+        (buttons! #f)))
     (def was (Vector ref 9 g))
     (match
       ((equal? key was) ())
       ; only a button changed: the buttons alone are drawn again
       ((if (pair? was) (if (equal? face (first was)) (equal? cards (List ref 1 was)) #f) #f)
-       (do (buttons! #t)
+       (do (%in-panel! g (fn (_) (buttons! #t)))
            (Vector set! 9 key g)))
       (#t
-       (do (%fill! g c 0 0 %width %height %bg)
+       (do (%fill! g c 0 0 (%w g) (%h g) %bg)
           ((fn (_ frame)
              (match
                ((null? frame) (%box! g c (- %bx 6) (- %by 6) (+ 12 (* 8 %sq)) (+ 12 (* 8 %sq)) 8 (list 12 13 16)))
@@ -1211,19 +1275,7 @@
           ; a book names its squares outside the board, on the page
           (%copy! g c %bx %by (%board g view look (if (%page? look) #f coords)) 0 0 (* 8 %sq) (* 8 %sq))
           (%box! g c %bar-x %by %bar-w (* 8 %sq) 5 (list 40 40 46))
-          (%panel! g c %px 14 %pw 70 6 %card)
-          (%panel! g c %px 96 %pw 104 6 %card)
-          (%text! g c (+ %px 16) 110 "SCORE" 10 17 %dim)
-          (%box! g c %score-x %score-y %score-w 12 6 (list 20 20 24))
-          (List for-each
-            (fn (_ i)
-              ((fn (_ y)
-                 (when (< -1 y)
-                   (do (%panel! g c %px y %pw (match ((= i 2) (- %buttons-y y 12)) ((= i 3) (%coach-height v)) (#t (List ref i %card-heights))) 6 %card)
-                       (%text! g c (+ %px 16) (+ y 14) (List ref i %card-titles) 10 17 %dim))))
-               (List ref i cards)))
-            (List range 0 4))
-          (buttons! #f)
+          (%in-panel! g cards!)
           (Vector set! 9 key g)
           (Heap collect))))
     c))
@@ -1232,7 +1284,7 @@
 (def %note!
   (fn (_ g c y title note)
     (unless (str=? note "")
-      ((fn (_ x) (%text! g c x (+ y 15) (%clip g note 9 14 (- (+ %px %pw) x 16)) 9 14 %faint))
+      ((fn (_ x) (%text! g c x (+ y 15) (%clip g note 9 14 (- (+ %px (%pw g)) x 16)) 9 14 %faint))
        (+ %px 28 (%text-w g title 10 17))))))
 
 (def %score-colour
@@ -1242,7 +1294,7 @@
   (fn (_ g c v ui)
     (def cards (%cards v))
     ; the game
-    (def inner (- %pw 32))
+    (def inner (- (%pw g) 32))
     (%text! g c (+ %px 16) 28 (%clip g (%view-of v (lit title)) 11 16 inner) 11 16 %ink)
     (def msg (%view-of v (lit msg-window)))
     (def over (%view-of v (lit over)))
@@ -1266,11 +1318,11 @@
             (fn (_ i)
               (def row (List ref i rows))
               (def y (+ sy 36 (* i 24)))
-              (when (= i 0) (%tint! g c (+ %px 8) (- y 6) (- %pw 16) 24 (list 255 255 255 14)))
+              (when (= i 0) (%tint! g c (+ %px 8) (- y 6) (- (%pw g) 16) 24 (list 255 255 255 14)))
               (%text! g c (+ %px 16) y (io-display-to-str (+ i 1)) 10 15 %faint)
               (%text! g c (+ %px 36) y (first row) 11 17 (if (= i 0) %blue %ink))
               (%text! g c (+ %px 112) y (List ref 1 row) 10 15 (%score-colour (List ref 1 row)))
-              (%text! g c (+ %px 180) (+ y 1) (%clip g (List ref 2 row) 9 14 (- %pw 196)) 9 14 %dim))
+              (%text! g c (+ %px 180) (+ y 1) (%clip g (List ref 2 row) 9 14 (- (%pw g) 196)) 9 14 %dim))
             (List range 0 (%min 3 (List length rows))))))
     ; the coach
     (def cy (List ref 3 cards))
@@ -1300,7 +1352,7 @@
       (fn (_ i)
         (def r (List ref i shown))
         (def y (+ b (* i 22)))
-        (when (= 0 (int% (+ i from) 2)) (%tint! g c (+ %px 8) (- y 6) (- %pw 16) 22 (list 255 255 255 6)))
+        (when (= 0 (int% (+ i from) 2)) (%tint! g c (+ %px 8) (- y 6) (- (%pw g) 16) 22 (list 255 255 255 6)))
         (%text! g c (+ %px 18) y (Str8 append (io-display-to-str (first r)) ".") 10 15 %faint)
         (List for-each
           (fn (_ k)
@@ -1389,7 +1441,7 @@
 (def %draw-box!
   (fn (_ g c items)
     (def b (first (%box-layout g items)))
-    (%tint! g c 0 0 %width %height (list 0 0 0 120))
+    (%tint! g c 0 0 (%w g) (%h g) (list 0 0 0 120))
     (%box! g c (first b) (List ref 1 b) (List ref 2 b) (List ref 3 b) 14 (list 40 44 54))
     (List for-each (fn (_ i) (%draw-row! g c items i ())) (List range 0 (List length items)))))
 
@@ -1598,12 +1650,12 @@
                    (List filter (fn (_ e) (not (List includes? (first e) (list (lit pos) (lit share) (lit clocks))))) v)))
     (def c (Vector ref 15 g))
     (unless (equal? key (Vector ref 16 g))
-      (do (%copy! g c 0 0 chrome 0 0 %width %height)
+      (do (%copy! g c 0 0 chrome 0 0 (%w g) (%h g))
           (def strips (%view-of v (lit strips)))
           (%draw-strip! g c 16 (first strips))
           (%draw-strip! g c (+ %by (* 8 %sq) 14 (if (%page? (%view-of v (lit board))) %page-foot 0)) (List ref 1 strips))
           (%draw-board! g c v ui drop)
-          (%draw-panel! g c v ui)
+          (%in-panel! g (fn (_) (%draw-panel! g c v ui)))
           ((fn (_ items) (unless (null? items) (%draw-box! g c items))) (%box-items v))
           (when (%card-still? v ui) (%draw-card! g c v ()))
           (Vector set! 16 key g)))
@@ -1613,7 +1665,7 @@
 (def %draw-move-hover!
   (fn (_ g c v ui)
     ((fn (_ m) (unless (null? m) (%tint! g c (- (%move-x (List ref 1 m)) 8) (+ (List ref 3 m) (* (first m) 22) -5) 100 21 (list 255 255 255 28))))
-     (if (< (Vector ref 0 ui) %px) () (%move-under v (Vector ref 0 ui) (Vector ref 1 ui))))))
+     (if (%in-panel? g (Vector ref 0 ui) (Vector ref 1 ui)) (%move-under g v (%panel-x g (Vector ref 0 ui)) (%panel-y g (Vector ref 1 ui))) ()))))
 
 ; --- tips ---------------------------------------------------------------------------
 ;
@@ -1693,7 +1745,10 @@
 (def gui-tip
   (fn (_ g v x y)
     (def items (%box-items v))
-    (def title (fn (_ ty text) (%in? x y (+ %px 12) (+ ty 8) (+ 8 (%text-w g text 10 17)) 24)))
+    ; the cards' titles and the score's bar as the panel lays them out
+    (def px (%panel-x g x))
+    (def py (%panel-y g y))
+    (def title (fn (_ ty text) (%in? px py (+ %px 12) (+ ty 8) (+ 8 (%text-w g text 10 17)) 24)))
     (def cards (if (null? v) () (%cards v)))
     (def card (fn (_) (List find (fn (_ i) (if (< -1 (List ref i cards)) (title (List ref i cards) (List ref i %card-titles)) #f)) (list 0 1 2 3))))
     (def hit (fn (_) (gui-at g v x y)))
@@ -1703,7 +1758,7 @@
       ((not (null? (%view-of v (lit intro)))) ())
       ((not (null? (%card-of v))) ())
       ((title 96 "SCORE") "Who stands better, by the engine, in pawns: + is good for White")
-      ((if (%in? x y %score-x (- %score-y 4) %score-w 20) #t (%in? x y (- %bar-x 4) %by (+ %bar-w 8) (* 8 %sq)))
+      ((if (%in? px py %score-x (- %score-y 4) (%score-w g) 20) #t (%in? x y (- %bar-x 4) %by (+ %bar-w 8) (* 8 %sq)))
         "White's share of the game, by the engine's score: half is level")
       ((not (null? (card))) (List ref (card) %card-tips))
       ((not (null? (%clock-tip g v x y))) (%clock-tip g v x y))
@@ -1715,8 +1770,8 @@
   (fn (_ g c x y tip)
     (def w (+ 24 (%text-w g tip 10 14)))
     (def h 28)
-    (def tx (%max 6 (%min (- %width w 6) (+ x 12))))
-    (def ty (if (< (- %height 6) (+ y 22 h)) (- y h 10) (+ y 22)))
+    (def tx (%max 6 (%min (- (%w g) w 6) (+ x 12))))
+    (def ty (if (< (- (%h g) 6) (+ y 22 h)) (- y h 10) (+ y 22)))
     (%box! g c (- tx 1) (- ty 1) (+ w 2) (+ h 2) 7 (list 96 104 120))
     (%box! g c tx ty w h 6 (list 30 33 40))
     (%text! g c (+ tx 12) (+ ty 9) tip 10 14 %ink)))
@@ -1737,23 +1792,23 @@
     ; the still as it was, only what the last frame drew over it put back
     (if (if (eq? drawn #f) #f (same? (Vector ref 16 g) (Vector ref %whole g)))
       (List for-each (fn (_ r) (Canvas copy! c (first r) (List ref 1 r) s (first r) (List ref 1 r) (List ref 2 r) (List ref 3 r))) drawn)
-      (do (%copy! g c 0 0 s 0 0 %width %height)
+      (do (%copy! g c 0 0 s 0 0 (%w g) (%h g))
           (Vector set! %whole (Vector ref 16 g) g)))
     (Vector set! %marks () g)
     ((fn (_ cs) (unless (null? cs) (do (%draw-clock! g c 16 (first cs)) (%draw-clock! g c (+ %by (* 8 %sq) 14) (List ref 1 cs)))))
      (%view-of v (lit clocks)))
     (def moving (%draw-bar! g c v))
-    (%draw-score-bar! g c)
+    (%in-panel! g (fn (_) (%draw-score-bar! g c)))
     (if (null? items)
       (do (%draw-moving! g c v ui)
-          (%draw-move-hover! g c v ui)
+          (%in-panel! g (fn (_) (%draw-move-hover! g c v ui)))
           (%draw-promo! g c v)
           (if (%card-still? v ui) (%draw-card-hot! g c v ui)
             (when (%card-shown? v) (%draw-card! g c v (%card-hit g v (Vector ref 0 ui) (Vector ref 1 ui)))))
           (%draw-input! g c v))
       ; a box shown is in the still picture, its row under the pointer lit
       (do (%tint! g c %bar-x %by %bar-w (* 8 %sq) (list 0 0 0 120))
-          (%tint! g c %score-x (- %score-y 4) %score-w 20 (list 0 0 0 120))
+          (%in-panel! g (fn (_) (%tint! g c %score-x (- %score-y 4) (%score-w g) 20 (list 0 0 0 120))))
           (%draw-box-hot! g c items ui)))
     (when (if (< 6 (Vector length ui)) (if (Vector ref 6 ui) (= -1 (Vector ref 2 ui)) #f) #f)
       ((fn (_ tip) (unless (null? tip) (%draw-tip! g c (Vector ref 0 ui) (Vector ref 1 ui) tip)))

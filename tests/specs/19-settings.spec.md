@@ -188,7 +188,7 @@ u   those solved set again
     (spec-rows s (List range 0 30))))
 (def canvas
   (fn (_ opts)
-    (def g (gui-make 1))
+    (def g (gui-make 1 #f))
     (gui-draw! g (tui-view (tui-make opts)) (Vector of -1 -1 -1 ()))
     (List ref 2 (gui-canvas g))))
 (write (list (equal? (screen-text ()) (screen-text ()))

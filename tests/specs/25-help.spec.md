@@ -258,7 +258,7 @@ Help: Moving
 ### a tip for each button, a card's title, the score and a box's pill
 
 ```chess
-(def g (gui-make 1))
+(def g (gui-make 1 #f))
 (def st (tui-make (list (pair (lit fen) fen-start) (pair (lit side) (lit white)))))
 (def v (tui-view st))
 (List for-each
