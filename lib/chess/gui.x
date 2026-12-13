@@ -464,10 +464,34 @@
     (def cap (List ref 3 (Face metrics (%face g weight) 1)))
     (%max 1 (int/ (+ (* h (%k g) 256) (int/ cap 2)) cap))))
 
-; TEXT as a mask: Face's (CANVAS PAD BASELINE ADVANCE).
+; TEXT as a mask, as Face's (CANVAS PAD BASELINE ADVANCE): set from the
+; masks of its characters, each kept the first time it is set at this
+; size and weight.  Filling a string's outlines whole took tens of ms a
+; string, and most of a move's messages are strings not seen before; a
+; character's mask is stamped into place in a fraction of one.  Faces
+; have no kerning, so the pen moves by each advance, in 256ths of a
+; pixel as Face moves it, and each character lands on the nearest whole
+; pixel.  A size's masks share one pad and baseline.
 (def %text-mask
   (fn (_ g text h weight)
-    (Face mask (%face g weight) text (%em g h weight))))
+    (def ms (List map (fn (_ ch) (%glyph-of g ch h weight)) (%chars text)))
+    (if (null? (rest ms)) (first ms)
+      ((fn (_ pad base adv)
+         (def gh (List ref 1 (first (first ms))))
+         (def c (Canvas make (+ (* 2 pad) 1 (int/ (+ adv 255) 256)) gh))
+         (List fold
+           (fn (_ pen m)
+             (def mc (first m))
+             (Canvas stamp! c (int/ (+ pen 128) 256) 0 mc 0 0 (first mc) gh (list 255 255 255))
+             (+ pen (List ref 3 m)))
+           0 ms)
+         (list c pad base adv))
+       (List ref 1 (first ms)) (List ref 2 (first ms)) (List fold (fn (_ a m) (+ a (List ref 3 m))) 0 ms)))))
+
+; A character's own mask, Face's, kept by %glyph-of.
+(def %glyph-mask
+  (fn (_ g ch h weight)
+    (Face mask (%face g weight) ch (%em g h weight))))
 
 ; The masks made, kept in buckets by a few of the key's bytes.
 (def %bucket
@@ -478,16 +502,28 @@
 
 (def %texts 0)  ; the slot of the gui holding the buckets, and the count
 
+; The masks kept before the buckets are emptied: every character at
+; every size and weight drawn is a few thousand at most.
+(def %masks-max 4000)
+
 (def %mask-of
-  (fn (_ g text h weight)
-    (def key (Str8 append (io-display-to-str h) "/" (io-display-to-str weight) "/" text))
+  (fn (_ g text h weight) (%kept g "t" text h weight (fn (_) (%text-mask g text h weight)))))
+
+(def %glyph-of
+  (fn (_ g ch h weight) (%kept g "c" ch h weight (fn (_) (%glyph-mask g ch h weight)))))
+
+; The mask kept for KIND (t a string, c a character) and TEXT at a size,
+; made by MAKE when there is none.
+(def %kept
+  (fn (_ g kind text h weight make)
+    (def key (Str8 append kind (io-display-to-str h) "/" (io-display-to-str weight) "/" text))
     (def buckets (Vector ref 0 g))
     (def i (%bucket key))
     (def hit (List find (fn (_ e) (str=? (first e) key)) (Vector ref i buckets)))
     (if (not (null? hit)) (rest hit)
-      (do (when (< 900 (Vector ref 1 g))
+      (do (when (< %masks-max (Vector ref 1 g))
             (do (List for-each (fn (_ k) (Vector set! k () buckets)) (List range 0 64)) (Vector set! 1 0 g)))
-          (def m (%text-mask g text h weight))
+          (def m (make))
           (Vector set! i (pair (pair key m) (Vector ref i buckets)) buckets)
           (Vector set! 1 (+ 1 (Vector ref 1 g)) g)
           m))))
@@ -495,6 +531,18 @@
 ; An advance in 256ths of a pixel of the frame as pixels of the picture,
 ; rounded up.
 (def %adv-px (fn (_ g a) ((fn (_ d) (int/ (+ a (- d 1)) d)) (* 256 (%k g)))))
+
+; TEXT's characters, each a string of its UTF-8 bytes.
+(def %chars
+  (fn (_ text)
+    (def n (str-byte-len text))
+    (def lead? (fn (_ i) ((fn (_ b) (if (< 127 b) (not (< b 192)) #t)) (char->int (str-byte-ref text i)))))
+    (if (= n 0) ()
+      ((fn (self i start)
+         (match ((= i n) (list (Str8 slice start n text)))
+                ((lead? i) (pair (Str8 slice start i text) (self (+ i 1) i)))
+                (#t (self (+ i 1) start))))
+       1 0))))
 
 ; TEXT drawn on C with its capitals' top left at X Y, H high, in COLOUR:
 ; the x after it.
@@ -510,9 +558,10 @@
          (+ x (%adv-px g (List ref 3 m))))
        (%mask-of g text h weight) (%k g)))))
 
+; TEXT's width in pixels of the frame: its mask's advance, kept with it.
 (def %text-w
   (fn (_ g text h weight)
-    (%adv-px g (Face width (%face g weight) text (%em g h weight)))))
+    (if (str=? text "") 0 (%adv-px g (List ref 3 (%mask-of g text h weight))))))
 
 ; TEXT's first N bytes, back to the start of a character.
 (def %cut
