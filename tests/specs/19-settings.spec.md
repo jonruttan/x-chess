@@ -73,14 +73,14 @@ the puzzles box (`z`) show what a board holds.
 (slide slow)
 (letters on)
 (order random)
-(skip on)
+(skip off)
 ```
 
 ### a new run reads them back
 
 ```chess
 (def path (spec-scratch "/tmp/x-chess-settings-"))
-(File write-all path (Str8 append "(side black)\n(ms 2000)\n(board \"marble\")\n(coach on)\n(suggest on)\n(order one)\n(skip on)\n"
+(File write-all path (Str8 append "(side black)\n(ms 2000)\n(board \"marble\")\n(coach on)\n(suggest on)\n(order one)\n(skip off)\n"
                        "(coords off)\n(mark-last off)\n(mark-check off)\n(mark-moves off)\n(letters on)\n(slide slow)\n"))
 (def st (tui-make (list (pair (lit settings) path))))
 (spec-lines (Str8 join "\n" (spec-setting-lines st)))
@@ -101,7 +101,7 @@ g        where a piece can go marked: off
 d        a move slides: slow
 p        the pieces: letters
 o   one at random
-u   those solved passed over
+u   those solved set again
 (2000 8 340)
 ```
 
@@ -156,7 +156,7 @@ g        where a piece can go marked: on
 d        a move slides: quick
 p        the pieces: figures
 o   easiest first
-u   those solved set again
+u   those solved passed over
 5000
 (ms 1000)
 ```

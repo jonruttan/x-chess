@@ -213,7 +213,7 @@
     (%put! st %daily (opt (lit daily) (pair (daily-path) daily-fetch)))
     (%put! st %theme ((fn (_ t) (if (null? t) (first %themes) t)) (tui-theme (pick (lit board) (opt (lit board-default) "")))))
     (%put! st %order (pick (lit order) (lit easiest)))
-    (%put! st %skip (pick (lit skip) #f))
+    (%put! st %skip (pick (lit skip) #t))
     (%put! st %now (opt (lit now) (%clock-from (Sys time-of-day))))
     (%put! st %control ((fn (_ v) (if (str? v) (clock-control v) #f)) (pick (lit clock) #f)))
     (%clock-new! st)

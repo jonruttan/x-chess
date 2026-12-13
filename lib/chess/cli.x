@@ -85,7 +85,7 @@
           "--puzzle sets the board's puzzles from the 2,342 x-chess ships, cut from the lichess"
           "puzzle database, easiest first; --puzzles FILE those of a CSV of that database."
           "--theme takes those with a theme of the database's (mateIn4, mate, fork, pin, ...),"
-          "--rating those rated in a range.  --unsolved passes over those solved before,"
+          "--rating those rated in a range.  Those solved before are passed over (--unsolved),"
           "--random sets them in a random order, --one sets one of them at random."
           "Fed lines, it speaks UCI when the first is `uci`, else plays them as moves."
           "--engine plays a UCI engine, CMD its program and arguments, in place of x-chess."

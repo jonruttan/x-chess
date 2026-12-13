@@ -261,7 +261,7 @@ the choice, easiest first:
     x        the 21 made for x-chess, unrated
     l        lichess's puzzle of the day
     o        easiest first, in a random order, or one at random
-    u        those solved set again, or passed over
+    u        those solved passed over (the first time), or set again
     < >      another rating band
 
 `--puzzle` sets the shipped ones on the board, `--puzzles FILE` or
@@ -271,10 +271,11 @@ the puzzles are asked for).  Puzzles are chosen by the database's theme
 names, `--theme mateIn4`, `mate` (any mate), `fork`, `pin`, `crushing`,
 `endgame` and the rest, and by rating, `--rating 1500-1800` (`1500-` or
 `-1800` for one bound).  `:puzzle THEME` and `:puzzles FILE THEME
-LOW-HIGH` do the same on the board.  `--unsolved` passes over the
-puzzles solved before, `--random` sets the puzzles in a random order,
-and `--one` sets one of them, drawn at random; `u` and `o` in the
-choice do the same.  A random order holds the lines of the puzzles
+LOW-HIGH` do the same on the board.  The puzzles solved before are
+passed over unless `u` in the choice sets them again (kept for the next
+time; `--unsolved` passes over them whatever is kept), `--random` sets
+the puzzles in a random order, and `--one` sets one of them, drawn at
+random; `o` in the choice does the same.  A random order holds the lines of the puzzles
 chosen in memory, so a theme or rating narrows a large file first; one
 at random holds only the one.
 

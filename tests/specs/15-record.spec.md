@@ -148,7 +148,7 @@ bbbbb 1500 missed 3000ms fork
 (File close (first t))
 (def path (rest t))
 (def z (List ref 0 (puzzle-set)))
-(def st (tui-make (list (pair (lit record) path) (pair (lit now) (spec-clock (list 0 4200 10000 12500 20000 23000 30000 95000)))
+(def st (tui-make (list (pair (lit record) path) (pair (lit skip) #f) (pair (lit now) (spec-clock (list 0 4200 10000 12500 20000 23000 30000 95000)))
                         (pair (lit puzzles) (puzzle-list-source (list z z z z))))))
 (def s (Screen make 30 100))
 (def says (fn (_ keys) (spec-keys! st keys) (spec-draw! st s) (spec-rows s (list 28))))
@@ -188,7 +188,7 @@ xc01 0 missed 65000ms mate mateIn1 backRankMate
 (File close (first t))
 (def path (rest t))
 (File write-all path "xc01 0 missed 5000ms mate mateIn1 backRankMate\nxc02 0 solved mate mateIn1 smotheredMate\n")
-(def st (tui-make (list (pair (lit record) path) (pair (lit puzzles) (puzzle-list-source (List take 3 (puzzle-set)))))))
+(def st (tui-make (list (pair (lit record) path) (pair (lit skip) #f) (pair (lit puzzles) (puzzle-list-source (List take 3 (puzzle-set)))))))
 (def s (Screen make 30 100))
 (def says (fn (_ keys) (spec-keys! st keys) (spec-draw! st s) (spec-rows s (list 28))))
 (display (says ()))
@@ -210,7 +210,7 @@ Mate in 1: Too soon for the knight: White to move.
 
 ## skipping the solved
 
-### --unsolved passes over the solved, of a list of puzzles and of a file's lines
+### the solved are passed over, of a list of puzzles and of a file's lines, unless skip is off
 
 ```chess
 (def t (File temp "/tmp/x-chess-record-"))
@@ -225,12 +225,16 @@ Mate in 1: Too soon for the knight: White to move.
              (puzzle-line-id "00sHx,q3k1nr/1pp1nQpp/3p4/1P2p3/4P3/B1PP1b2/B5PP/5K2 b k - 0 17,e8d7")))
 (newline)
 (def on (tui-make (list (pair (lit record) path) (pair (lit skip) #t) (pair (lit puzzles) (puzzle-list-source (List take 2 (puzzle-set)))))))
-(def off (tui-make (list (pair (lit record) path) (pair (lit puzzles) (puzzle-list-source (List take 2 (puzzle-set)))))))
+(def off (tui-make (list (pair (lit record) path) (pair (lit skip) #f) (pair (lit puzzles) (puzzle-list-source (List take 2 (puzzle-set)))))))
+(def unsaid (tui-make (list (pair (lit record) path) (pair (lit puzzles) (puzzle-list-source (List take 2 (puzzle-set)))))))
 (def s (Screen make 30 100))
 (spec-draw! on s)
 (display (spec-rows s (list 28)))
 (newline)
 (spec-draw! off s)
+(display (spec-rows s (list 28)))
+(newline)
+(spec-draw! unsaid s)
 (display (spec-rows s (list 28)))
 (File unlink path)
 ```
@@ -239,6 +243,7 @@ Mate in 1: Too soon for the knight: White to move.
 (("xc02" "xc03") ("01xyz") "00sHx")
 Mate in 1: Smothered: White to move.
 Mate in 1: The back rank: White to move.  Solved before in 0.9 s.
+Mate in 1: Smothered: White to move.
 ```
 
 ### the puzzle of the day solved is set again, unless the solved are passed over
@@ -269,7 +274,7 @@ A puzzle: the lichess puzzle of the day: White to move.  Solved before in 1:01.
 You have solved today's puzzle, u52YY, rated 1868.
 ```
 
-### u in the choice passes over the solved or sets them again
+### the solved are passed over at first, and u in the choice sets them again
 
 ```chess
 (def st (tui-make (list (pair (lit record) "/dev/null"))))
@@ -284,6 +289,6 @@ You have solved today's puzzle, u52YY, rated 1868.
 ```
 ---
 ```output
-1    ♜      ♞      ♝    u   those solved set again
 1    ♜      ♞      ♝    u   those solved passed over
+1    ♜      ♞      ♝    u   those solved set again
 ```
