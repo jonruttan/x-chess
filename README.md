@@ -60,7 +60,9 @@ commands:
     z        puzzles (below)
     j        the coach, on or off (below)
     s        the engine's suggested moves, on or off (below)
-    [ ]      back and forward through the game; Home, End
+    [ ]      back and forward through the game; Home, End; your move
+             made while looking back plays on from there, the later
+             moves dropped
     p        letters or figures for the pieces (also --letters)
     Esc      the menu (below), once nothing half typed or picked up is left to clear
     ?        help, in pages (below); with a box open, what the box is for

@@ -365,7 +365,28 @@ x-chess plays Nf6
 (write (list back refused (spec-moves st)))
 ```
 ---
-    ("Looking back at move 1: [ and ] step, End returns." "You are looking back: End returns to the game." ("e2e4" "e7e5" "g1f3"))
+    ("Looking back at move 1: [ and ] step, End returns, your move plays on from here." "It is not your move here: [ or ] steps to one that is." ("e2e4" "e7e5" "g1f3"))
+
+### your move made while looking back plays on from there, typed or picked up
+
+```chess
+(def game (fn (_)
+  (def st (tui-make ()))
+  (spec-keys! st (list "e" "4" (lit enter)))
+  (tui-engine-played! st (move-parse (game-pos (tui-game st)) "e5"))
+  (spec-keys! st (list "N" "f" "3" (lit enter) "[" "[" "["))
+  st))
+(def typed (game))
+(spec-keys! typed (list "d" "4" (lit enter)))
+(def s (Screen make 30 100))
+(spec-draw! typed s)
+(def picked (game))
+(spec-keys! picked (list "]" "]" (list (lit square) 1) (list (lit square) 34)))
+(write (list (spec-rows s (list 28)) (spec-moves typed) (tui-engine-to-move? typed)
+             (spec-moves picked) (tui-engine-to-move? picked)))
+```
+---
+    ("Played on from there: 3 later moves are dropped." ("d2d4") #t ("e2e4" "e7e5" "b1c3") #t)
 
 ### the end of the game is said
 

@@ -63,8 +63,8 @@ clicked, pick one of the four shown down the file.
 u takes a move back and n starts a new game; w plays
 the other side, v turns the board.
 [ and ] step back and forward through the game, Home
-and End to its first and last move; a move clicked in
-the list is looked back at.  End comes back to play.
+and End to its ends; a move clicked in the list is
+looked back at.  Your move there plays on from it.
 
 < >    page 1 of 5 · Esc: back
 Help: The panel

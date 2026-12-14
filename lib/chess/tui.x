@@ -867,14 +867,29 @@
            ((str=? r "0-1") "Black wins")
            (#t "Drawn"))))
 
-; Whether the side to move is one you play.
-(def %yours?
-  (fn (_ st)
-    (def side (pos-side (game-pos (%get st %game))))
+; Whether SIDE is one you play.
+(def %yours-side?
+  (fn (_ st side)
     (match ((%get st %analyse) #t)
            ((eq? (%get st %human) (lit both)) #t)
            ((eq? (%get st %human) (lit white)) (= side 0))
            (#t (= side 8)))))
+
+; Whether the side to move is one you play.
+(def %yours? (fn (_ st) (%yours-side? st (pos-side (game-pos (%get st %game))))))
+
+; The position a move is made in: the game's, or the one looked back at.
+(def %at (fn (_ st) (if (< (%get st %review) 0) (game-pos (%get st %game)) (first (%shown st)))))
+
+; Play on from the ply looked back at: the moves after it are dropped,
+; the clocks taken back with them.
+(def %branch!
+  (fn (_ st)
+    (def g (%get st %game))
+    (List for-each
+      (fn (_ i) (game-undo! g) (unless (null? (%get st %timer)) (clock-undo! (%get st %timer))))
+      (List range 0 (- (List length (game-moves g)) (%get st %review))))
+    (%put! st %fell ()) (%put! st %review -1) (%put! st %hint 0) (%coach-clear! st)))
 
 (def %play-move!
   (fn (_ st m)
@@ -889,10 +904,16 @@
     (when (%get st %analyse) (tui-thinking-clear! st))
     (%after-move! st)))
 
-; Move M made: judged first when a puzzle is being solved.
+; Move M made: judged first when a puzzle is being solved.  Made while
+; looking back, the game is played on from there.
 (def %play!
   (fn (_ st m)
-    (if (if (null? (%get st %puzzle)) #t (%get st %analyse)) (%play-move! st m) (%puzzle-move! st m "Right.  "))))
+    (def dropped (if (< (%get st %review) 0) 0 (- (List length (game-moves (%get st %game))) (%get st %review))))
+    (when (< -1 (%get st %review)) (%branch! st))
+    (if (if (null? (%get st %puzzle)) #t (%get st %analyse)) (%play-move! st m) (%puzzle-move! st m "Right.  "))
+    (when (if (< 0 dropped) (str=? (%get st %msg) "") #f)
+      (%put! st %msg (Str8 append "Played on from there: " (io-display-to-str dropped)
+                       (if (= dropped 1) " later move is dropped." " later moves are dropped."))))))
 
 ; Whether a move can be made now, and if not, why: a message, or ().
 (def %cannot-move
@@ -903,13 +924,23 @@
       ((not (%yours? st)) "It is not your move.")
       (#t ()))))
 
+; Whether a move can be made where the board shows, and if not, why:
+; looking back at a game, your move there plays on from it.
+(def %cannot-play
+  (fn (_ st)
+    (match
+      ((< (%get st %review) 0) (%cannot-move st))
+      ((not (null? (%get st %puzzle))) (%cannot-move st))
+      ((not (%yours-side? st (pos-side (%at st)))) "It is not your move here: [ or ] steps to one that is.")
+      (#t ()))))
+
 (def %move-typed!
   (fn (_ st text)
-    (def why (%cannot-move st))
-    (def m (if (null? why) (move-parse (game-pos (%get st %game)) text) ()))
+    (def why (%cannot-play st))
+    (def m (if (null? why) (move-parse (%at st) text) ()))
     (match
       ((not (null? why)) (%put! st %msg why))
-      ((null? m) (do (%cue! st (lit illegal)) (%put! st %msg (%not-legal (game-pos (%get st %game)) text))))
+      ((null? m) (do (%cue! st (lit illegal)) (%put! st %msg (%not-legal (%at st) text))))
       (#t (%play! st m)))
     (%put! st %input "")))
 
@@ -924,15 +955,15 @@
 
 ; The legal moves from square FROM.
 (def %moves-from
-  (fn (_ st from) (List filter (fn (_ m) (= (move-from m) from)) (legal-moves (game-pos (%get st %game))))))
+  (fn (_ st from) (List filter (fn (_ m) (= (move-from m) from)) (legal-moves (%at st)))))
 
 ; Pick up or put down at SQ.
 (def %pick!
   (fn (_ st sq)
-    (def p (game-pos (%get st %game)))
+    (def p (%at st))
     (def pc (pos-piece p sq))
     (def own (if (< 0 pc) (= (piece-colour pc) (pos-side p)) #f))
-    (def why (%cannot-move st))
+    (def why (%cannot-play st))
     (def sel (%get st %sel))
     (match
       ((not (null? why)) (%put! st %msg why))
@@ -1604,7 +1635,7 @@
     (%put! st %review (if (= to n) -1 to))
     (%put! st %sel -1)
     (%put! st %msg (if (= to n) "" (Str8 append "Looking back at move " (io-display-to-str (int/ (+ to 1) 2))
-                                     ": [ and ] step, End returns.")))))
+                                     ": [ and ] step, End returns, your move plays on from here.")))))
 
 (def %new-game!
   (fn (_ st fen)
@@ -2354,8 +2385,8 @@
                 "u takes a move back and n starts a new game; w plays"
                 "the other side, v turns the board."
                 "[ and ] step back and forward through the game, Home"
-                "and End to its first and last move; a move clicked in"
-                "the list is looked back at.  End comes back to play."))
+                "and End to its ends; a move clicked in the list is"
+                "looked back at.  Your move there plays on from it."))
         (list "The panel"
           (list "Beside the board, from the top:"
                 "the game: who is to move, and what was just said;"
