@@ -8,7 +8,9 @@
 ;
 ; A game is a position and what led to it: the FEN it started from, the
 ; moves made since, last first, and the repetition key of every
-; position on the way, the current one first.
+; position on the way, the current one first.  How it stands is kept
+; once asked, until a move is made or taken back: asking means finding
+; the legal moves, and a front end asks many times a frame.
 
 (module chess/game)
 
@@ -21,13 +23,14 @@
 (def %g-moves 1)
 (def %g-keys 2)
 (def %g-start 3)
+(def %g-result 4) ; (RESULT) once asked, () when not yet
 
 ; A new game from FEN, the start when FEN is ().
 (def game-new
   (fn (_ fen)
     (def start (if (null? fen) fen-start fen))
     (def p (pos-from-fen start))
-    (def g (Vector make 4 ()))
+    (def g (Vector make 5 ()))
     (Vector set! %g-pos p g)
     (Vector set! %g-moves () g)
     (Vector set! %g-keys (list (pos-key p)) g)
@@ -47,6 +50,7 @@
     (make! (game-pos g) m)
     (Vector set! %g-moves (pair m (Vector ref %g-moves g)) g)
     (Vector set! %g-keys (pair (pos-key (game-pos g)) (Vector ref %g-keys g)) g)
+    (Vector set! %g-result () g)
     g))
 
 ; Take back the last move: #f when there is none.
@@ -56,6 +60,7 @@
       (do (unmake! (game-pos g) (first (Vector ref %g-moves g)))
           (Vector set! %g-moves (rest (Vector ref %g-moves g)) g)
           (Vector set! %g-keys (rest (Vector ref %g-keys g)) g)
+          (Vector set! %g-result () g)
           #t))))
 
 ; How many times the current position has stood in the game.
@@ -79,6 +84,11 @@
 ; How G stands: () while it goes on, else (RESULT . REASON), the result
 ; "1-0", "0-1" or "1/2-1/2".
 (def game-result
+  (fn (_ g)
+    (when (null? (Vector ref %g-result g)) (Vector set! %g-result (list (%result g)) g))
+    (first (Vector ref %g-result g))))
+
+(def %result
   (fn (_ g)
     (def p (game-pos g))
     (def moves (legal-moves p))

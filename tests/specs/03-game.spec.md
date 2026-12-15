@@ -61,3 +61,14 @@ a game ends.
 ```
 ---
     (() () () () () () () ("1/2-1/2" . "threefold repetition"))
+
+### a result asked for is asked again once a move is made or taken back
+
+```chess
+(def g (game-new ()))
+(def play (fn (_ t) (game-play! g (move-parse (game-pos g) t)) (game-result g)))
+(def before (List map play (list "f3" "e5" "g4")))
+(write (list before (game-result g) (play "Qh4") (game-result g) (game-undo! g) (game-result g) (play "Qh4")))
+```
+---
+    ((() () ()) () ("0-1" . "checkmate") ("0-1" . "checkmate") #t () ("0-1" . "checkmate"))
