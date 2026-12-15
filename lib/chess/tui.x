@@ -70,7 +70,7 @@
 (def %hint 20)      ; a move shown as a hint, or 0
 (def %command 21)   ; a : command being typed, or ()
 (def %promo 22)     ; the squares of a promotion waiting for its piece, or ()
-(def %start-cache 23) ; (start FEN . its position), parsed once a game
+(def %start-cache 23) ; (start FEN position . its counts), parsed once a game
 (def %san-cache 24)   ; (start FEN, moves, sans): the SAN of the moves last drawn
 (def %puzzle 25)      ; puzzles being solved: see tui-puzzles!, or ()
 (def %coach 26)       ; whether your moves are judged
@@ -2077,10 +2077,10 @@
            ((< (%abs s) 250) (Str8 append side " is better"))
            (#t (Str8 append side " is winning")))))
 
-; The material P's sides have, in pawns: who leads, by how much.
+; The material the sides have, in pawns, by a position's COUNTS: who
+; leads, by how much.
 (def %material-text
-  (fn (_ p)
-    (def counts (%counts p))
+  (fn (_ counts)
     (def worth
       (fn (_ colour) (List fold (fn (_ n k) (+ n (* (List ref k %material) (Vector ref (+ colour k) counts)))) 0 (list 1 2 3 4 5))))
     (def lead (- (worth 0) (worth 8)))
@@ -2092,15 +2092,15 @@
 ; bar's white share, the score as text, who stands better, and the
 ; depth and material.  A position with no score yet is shown with the
 ; last one drawn, said to be scoring; a puzzle being solved is not
-; scored, for its score would give it away.
+; scored, for its score would give it away.  COUNTS are P's %counts.
 (def %assessment
-  (fn (_ st p)
+  (fn (_ st p counts)
     (def over (if (< (%get st %review) 0) (%result st) ()))
     (def open (%puzzle-open? st))
     (def found (if open () (%score-find st (pos-fen p))))
     (unless (null? found) (%put! st %eval found))
     (def e (match (open ()) ((null? found) (%get st %eval)) (#t found)))
-    (def material (%material-text p))
+    (def material (%material-text counts))
     (match
       ((not (null? over))
         (list (%result-share (first over)) (first over) (%over-text over) material))
@@ -2144,19 +2144,19 @@
       (List range 0 64))
     counts))
 
-; What SIDE has taken from the other in P since the game's start: the
-; figures, and its material lead in pawns.
+; What SIDE has taken from the other since the game's start, by the
+; position's COUNTS: the figures, and its material lead in pawns.
 (def %taken
-  (fn (_ st p side start)
-    (def gone (%gone p side start))
+  (fn (_ st counts side start)
+    (def gone (%gone counts side start))
     (Str8 append (Str8 join "" (List map (fn (_ k) (%piece-text st (+ (- 8 side) k))) (first gone)))
       (if (< 0 (rest gone)) (Str8 append " +" (io-display-to-str (rest gone))) ""))))
 
-; What SIDE has taken in P since the game's start, START the counts there:
-; (KINDS . LEAD), the kinds queen first, and its material lead in pawns.
+; What SIDE has taken since the game's start, COUNTS the position's
+; %counts and START those at the start: (KINDS . LEAD), the kinds queen
+; first, and its material lead in pawns.
 (def %gone
-  (fn (_ p side start)
-    (def counts (%counts p))
+  (fn (_ counts side start)
     (def count (fn (_ colour kind) (Vector ref (+ colour kind) counts)))
     (def other (- 8 side))
     (def worth
@@ -2168,7 +2168,7 @@
 ; a clock its time at NOW, ending where the board does: reversed while
 ; it runs, red under ten seconds.
 (def %strip!
-  (fn (_ st screen row side p over start now)
+  (fn (_ st screen row side p counts over start now)
     (def g (%get st %game))
     (def to-move (if (= (pos-side p) side) (null? over) #f))
     (def who
@@ -2180,7 +2180,7 @@
              (Style make (if to-move (list (lit bold) (lit reverse)) ()) () ())))
     (def x2 (Screen put screen row (+ x 1) (Str8 append who " (" (%side-name side) ")")
               (Style make (if to-move (list (lit bold)) ()) () ())))
-    (def x3 (Screen put screen row (+ x2 2) (%taken st p side start) (Style make () 244 ())))
+    (def x3 (Screen put screen row (+ x2 2) (%taken st counts side start) (Style make () 244 ())))
     (def c (%clock-shown st side now))
     (unless (null? c)
       ((fn (_ text)
@@ -2199,13 +2199,17 @@
 ; FEN is the key: eq? does not tell one game's Vector from another's.
 (def %cached-for? (fn (_ c g) (if (null? c) #f (str=? (first c) (game-start g)))))
 
-; A copy of the game's start position: FEN is parsed once a game.
-(def %start-pos
+; The game's start, (POSITION . its %counts): FEN is parsed once a game.
+(def %start
   (fn (_ st)
     (def g (%get st %game))
-    (def c (%get st %start-cache))
-    (if (%cached-for? c g) (pos-copy (rest c))
-      ((fn (_ p) (%put! st %start-cache (pair (game-start g) (pos-copy p))) p) (pos-from-fen (game-start g))))))
+    (unless (%cached-for? (%get st %start-cache) g)
+      ((fn (_ p) (%put! st %start-cache (pair (game-start g) (pair p (%counts p))))) (pos-from-fen (game-start g))))
+    (rest (%get st %start-cache))))
+
+; A copy of the game's start position, and the counts of its pieces.
+(def %start-pos (fn (_ st) (pos-copy (first (%start st)))))
+(def %start-counts (fn (_ st) (rest (%start st))))
 
 ; How many leading moves A and B share.
 (def %shared
@@ -2561,14 +2565,15 @@
         (Vector set! 1 (List ref 1 lay) %layout-v)
         (def h (first lay))
         (def p (first (%shown st)))
-        (def a (%assessment st p))
+        (def counts (%counts p))
+        (def a (%assessment st p counts))
         (%draw-board! st screen)
         (%draw-bar! st screen (first a))
         (def over (%result st))
-        (def start (%counts (%start-pos st)))
+        (def start (%start-counts st))
         (def now (if (%timed? st) (%now-ms st) 0))
-        (%strip! st screen (+ %top (* 8 h) 1) (%get st %view) p over start now)
-        (%strip! st screen 0 (- 8 (%get st %view)) p over start now)
+        (%strip! st screen (+ %top (* 8 h) 1) (%get st %view) p counts over start now)
+        (%strip! st screen 0 (- 8 (%get st %view)) p counts over start now)
         (%draw-panel! st screen a)
         (Screen put screen (- rows 2) 0 (%worded (%get st %msg) %terminal-words) (Style make (list (lit bold)) () ()))
         (Screen put screen (- rows 1) 0
@@ -2656,8 +2661,9 @@
     (def sel (%get st %sel))
     (def promo (not (null? (%get st %promo))))
     (def over (if (< (%get st %review) 0) (%result st) ()))
-    (def start (%counts (%start-pos st)))
-    (def a (%assessment st p))
+    (def start (%start-counts st))
+    (def counts (%counts p))
+    (def a (%assessment st p counts))
     (%put! st %marked (%hint-shown st))
     (%put! st %spotted (%spot st))
     (def king
@@ -2671,7 +2677,7 @@
     (def strip
       (fn (_ side)
         ((fn (_ gone) (list (who side) side (if (= (pos-side p) side) (null? (%result st)) #f) (first gone) (rest gone)))
-         (%gone p side start))))
+         (%gone counts side start))))
     (def s (%suggested-for st (pos-fen (game-pos g))))
     (list (pair (lit pos) p)
           (pair (lit last) (rest shown))
