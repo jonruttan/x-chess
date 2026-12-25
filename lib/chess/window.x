@@ -386,15 +386,16 @@
 
 ; --- the engine ---------------------------------------------------------------------
 
-; The events taken during a search, a few times a frame at most; the
-; music's garbage collected as well, a second of it leaving a million
-; objects behind.
+; The events taken during a search, a few times a frame at most, and the
+; garbage collected at the window's pace.  A search leaves millions of
+; objects behind, and a collect's time grows with them: left to the
+; first collect after the move, 9 to 11 million took 150 to 230 ms, a
+; click made then waiting for it.
 (def %take!
   (fn (_ w)
     ((fn (_ now)
        (when (< 5 (- now (%get w %polled)))
-         (do (%put! w %polled now) (%pump! w) (%refresh! w)
-             (unless (null? (%get w %music)) (%collect! w now)))))
+         (do (%put! w %polled now) (%pump! w) (%refresh! w) (%collect! w now))))
      (%ms))))
 
 (def %pull!
