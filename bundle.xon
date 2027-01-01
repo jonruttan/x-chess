@@ -11,4 +11,7 @@
 ; The window board draws with the graphics library.
 (requires-bundle "gfx" "v0.3.0" "jonruttan/x-lib-gfx")
 
+; The window it is shown in: SDL's or a browser tab's.
+(requires-bundle "window" "v0.1.1" "jonruttan/x-lib-window")
+
 (entry run)
